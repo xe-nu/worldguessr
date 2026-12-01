@@ -175,8 +175,11 @@
                         const lng = ll.lng();
                         const official = /google/i.test(data.copyright || "");
                         // Trebuie să fie panoramă oficială și să cadă în țara așteptată (nu în cea vecină).
-                        if (!official || !Core.inCountry(cand.country, lat, lng)) { done({}); return; }
-                        done({ ok: true, loc: { pano: data.location.pano, lat, lng, country: cand.country } });
+                        // Hărțile cu locuri alese una câte una (cand.place) nu au zone de țară de verificat.
+                        if (!official || (!cand.place && !Core.inCountry(cand.country, lat, lng))) { done({}); return; }
+                        const loc = { pano: data.location.pano, lat, lng, country: cand.country };
+                        if (cand.place) loc.place = cand.place;
+                        done({ ok: true, loc });
                     } else if (status === "ZERO_RESULTS") {
                         done({});
                     } else {
@@ -193,9 +196,11 @@
     function accept(ctx, loc, relaxed) {
         const { pack } = ctx;
         if (ctx.usedPanos.includes(loc.pano)) return false;
+        if (loc.place && ctx.usedPlaces.includes(loc.place)) return false;
+        if (pack.avoidKm && !Core.farFromAll(loc, Core.CITY_POINTS, relaxed ? pack.avoidKm / 2.5 : pack.avoidKm)) return false; // rural: departe de orașe
         if (!relaxed && pack.countries.length >= 8 && ctx.usedCountries.includes(loc.country)) return false;
         if (!Core.farFromAll(loc, ctx.usedLocs, relaxed ? pack.sepKm / 3 : pack.sepKm)) return false;
-        if (ctx.history && !relaxed && !Core.farFromAll(loc, ctx.history, Math.max(2, pack.sepKm / 2))) return false;
+        if (ctx.history && !relaxed && !pack.places && !Core.farFromAll(loc, ctx.history, Math.max(2, pack.sepKm / 2))) return false;
         return true;
     }
 
@@ -203,7 +208,7 @@
      * Caută o panoramă oficială Google. Alege puncte la întâmplare în țări (nu orașe), ia cea mai apropiată
      * panoramă și respinge locurile deja văzute. Nu există locație de rezervă: dacă nu găsește nimic,
      * aruncă o eroare clară și jucătorul poate reîncerca.
-     * ctx: { pack, seed, roundIndex, attemptBase, avoid, usedLocs, usedCountries, usedPanos, history, isCancelled }
+     * ctx: { pack, seed, roundIndex, attemptBase, avoid, usedLocs, usedCountries, usedPanos, usedPlaces, history, isCancelled }
      */
     async function findLocation(ctx) {
         let consecutiveErrors = 0;

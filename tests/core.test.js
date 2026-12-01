@@ -157,7 +157,7 @@ test("seed zilnic: format și stabilitate în aceeași zi", () => {
 
 test("link de provocare: construire și citire (inclusiv pachete de țări)", () => {
     for (const pack of ["europa", "jp", "il"]) {
-        const settings = { pack, mode: "NMPZ", time: 60 };
+        const settings = core.normalizeSettings({ pack, mode: "NMPZ", time: 60 });
         const url = core.buildChallengeUrl("https://exemplu.ro/", "ab12", settings);
         assert.deepStrictEqual(core.parseChallenge(url.slice(url.indexOf("?"))), { seed: "ab12", settings });
     }
@@ -175,4 +175,79 @@ test("validSettings", () => {
     assert.ok(core.validSettings({ pack: "jp", mode: "MOVE", time: 0 }));
     assert.ok(!core.validSettings({ pack: "zz", mode: "MOVE", time: 0 }));
     assert.ok(!core.validSettings(null));
+});
+
+test("linkurile vechi (fără multiplicator) se citesc cu valori implicite", () => {
+    const parsed = core.parseChallenge("?c=ab&p=jp&m=MOVE&t=0");
+    assert.strictEqual(parsed.settings.mult, 1);
+    assert.strictEqual(parsed.settings.hp, 0);
+});
+
+test("multiplicatorul și modul Flash trec prin linkul de provocare", () => {
+    const settings = core.normalizeSettings({ pack: "world", mode: "FLASH", time: 0, mult: 2.5, flash: 0.1 });
+    const url = core.buildChallengeUrl("https://x.ro/", "s1", settings);
+    assert.match(url, /x=2\.5/);
+    assert.match(url, /f=0\.1/);
+    assert.deepStrictEqual(core.parseChallenge(url.slice(url.indexOf("?"))).settings, settings);
+});
+
+test("validSettings: multiplicator, flash și viață în limite", () => {
+    const ok = (o) => core.validSettings({ pack: "world", mode: "MOVE", time: 0, ...o });
+    assert.ok(ok({ mult: 0.1 }) && ok({ mult: 10 }) && ok({ flash: 0.1 }) && ok({ flash: 30 }) && ok({ hp: 6000 }) && ok({ hp: 0 }));
+    assert.ok(!ok({ mult: 0 }) && !ok({ mult: 11 }) && !ok({ mult: "abc" }) && !ok({ flash: 0.05 }) && !ok({ flash: 31 }));
+    assert.ok(!ok({ hp: 100 }) && !ok({ hp: 1e9 }) && !ok({ mode: "ALTCEVA" }));
+    assert.ok(core.validSettings({ pack: "jp", mode: "FLASH", time: 60 }));
+});
+
+test("multiplicatorul de distanță face scorul mai strict sau mai blând", () => {
+    const size = core.PACKS.world.sizeKm;
+    assert.strictEqual(core.scoreFor(500, size, 1), core.scoreFor(500, size));
+    assert.ok(core.scoreFor(500, size, 3) < core.scoreFor(500, size, 1));
+    assert.ok(core.scoreFor(500, size, 0.2) > core.scoreFor(500, size, 1));
+    assert.strictEqual(core.scoreFor(500, size, 3), core.scoreFor(1500, size, 1));
+});
+
+test("maxRounds: 5 pe puncte, mai multe în duelul cu viață", () => {
+    assert.strictEqual(core.maxRounds({ hp: 0 }), 5);
+    assert.strictEqual(core.maxRounds({ hp: 6000 }), core.HP_MAX_ROUNDS);
+    assert.ok(core.HP_MAX_ROUNDS > 10);
+});
+
+test("hărțile tematice: capitale, minuni, zone urbane și rural", () => {
+    for (const id of core.SPECIAL_PACK_IDS) assert.ok(core.PACKS[id], id);
+    assert.ok(core.CAPITALS.length >= 50 && core.URBAN.length >= 40 && core.WONDERS.length >= 25);
+    const ids = new Set();
+    for (const p of [...core.CAPITALS, ...core.URBAN, ...core.WONDERS]) {
+        assert.ok(!ids.has(p.id), "id duplicat " + p.id);
+        ids.add(p.id);
+        assert.ok(p.en && p.ro && /^[a-z]{2}$/.test(p.c), p.id);
+        assert.ok(p.lat >= -90 && p.lat <= 90 && p.lng >= -180 && p.lng <= 180, p.id);
+        assert.notStrictEqual(core.countryName(p.c, "en"), p.c, "țară fără nume: " + p.c + " la " + p.id);
+        assert.notStrictEqual(core.countryName(p.c, "ro"), p.c);
+    }
+    for (const w of core.WONDERS) assert.ok(w.r >= 200 && w.r <= 3000, w.id);
+    for (const must of ["tajmahal", "christredeemer", "angkorwat", "statueofliberty", "greatwall"]) {
+        assert.ok(core.WONDERS.some((w) => w.id === must), must);
+    }
+});
+
+test("hărțile de locuri dau puncte lângă locurile lor, cu eticheta potrivită", () => {
+    for (const id of ["capitals", "urban", "wonders"]) {
+        for (const c of core.candidatesForRound(core.PACKS[id], "p1", 0, 0, 40)) {
+            const place = core.PLACE_BY_ID[c.place];
+            assert.ok(place, id + " fără loc");
+            assert.ok(core.haversineKm(place, c) <= core.PACKS[id].jitterKm + 0.01, id + " prea departe de " + c.place);
+            assert.strictEqual(c.country, place.c);
+        }
+    }
+    const loc = { country: "in", place: "tajmahal" };
+    assert.strictEqual(core.locationLabel(loc, "en"), "Taj Mahal, India");
+    assert.strictEqual(core.locationLabel({ country: "fr" }, "ro"), "Franța");
+});
+
+test("harta rurală: țări cu spații mari și distanță față de orașe", () => {
+    const rural = core.PACKS.rural;
+    assert.ok(rural.countries.length >= 30 && rural.avoidKm >= 20);
+    assert.ok(core.CITY_POINTS.length >= 100);
+    for (const c of core.candidatesForRound(rural, "r", 0, 0, 40)) assert.ok(core.inCountry(c.country, c.lat, c.lng));
 });

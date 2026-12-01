@@ -7,6 +7,16 @@
 
     const COUNTRIES = typeof WG_COUNTRIES !== "undefined" ? WG_COUNTRIES : require("./regions.js");
     const COUNTRY_BY_ID = Object.fromEntries(COUNTRIES.map((c) => [c.id, c]));
+    const PLACES_RAW = typeof WG_PLACES !== "undefined" ? WG_PLACES : require("./places.js");
+    const EXTRA_COUNTRIES = PLACES_RAW.EXTRA_COUNTRIES;
+
+    const toPlace = ([id, en, ro, c, lat, lng, r]) => ({ id, en, ro, c, lat, lng, r: r || 0 });
+    const CAPITALS = PLACES_RAW.CAPITALS.map(toPlace);
+    const URBAN = PLACES_RAW.URBAN.map(toPlace);
+    const WONDERS = PLACES_RAW.WONDERS.map(toPlace);
+    const PLACE_BY_ID = Object.fromEntries([...CAPITALS, ...URBAN, ...WONDERS].map((p) => [p.id, p]));
+    // Orașele (capitale + zone urbane): hărțile rurale se țin departe de ele.
+    const CITY_POINTS = [...CAPITALS, ...URBAN].map((p) => ({ lat: p.lat, lng: p.lng }));
 
     const MAX_ROUNDS = 5;
     const MAX_SCORE = 5000;
@@ -50,8 +60,45 @@
     }
     const REGION_PACK_IDS = Object.keys(REGION_PACKS);
 
-    const MODES = ["MOVE", "NO_MOVE", "NMPZ"];
+    // Hărți tematice: locuri alese una câte una (capitale, minuni, orașe) sau zone rurale.
+    const RURAL_COUNTRY_IDS = ["us", "ca", "mx", "br", "ar", "cl", "au", "nz", "za", "fr", "de", "es", "pt", "it", "gb", "ie", "pl", "ro",
+        "se", "no", "fi", "is", "bg", "gr", "tr", "hu", "cz", "at", "in", "th", "id", "jp", "kr", "co", "pe", "uy", "hr", "sk", "si",
+        "ee", "lv", "lt", "dk", "nl", "ch"];
+    const WORLD_SIZE_KM = 14916.862;
+    const SPECIAL_PACK_IDS = ["capitals", "wonders", "urban", "rural"];
+    PACKS.capitals = { id: "capitals", kind: "places", places: CAPITALS, countries: [], sizeKm: WORLD_SIZE_KM, sepKm: 300, jitterKm: 3, radius: 4000 };
+    PACKS.wonders = { id: "wonders", kind: "places", places: WONDERS, countries: [], sizeKm: WORLD_SIZE_KM, sepKm: 250, jitterKm: 0, radius: 500 };
+    PACKS.urban = { id: "urban", kind: "places", places: URBAN, countries: [], sizeKm: WORLD_SIZE_KM, sepKm: 300, jitterKm: 9, radius: 1500 };
+    PACKS.rural = {
+        id: "rural", kind: "rural", countries: COUNTRIES.filter((c) => RURAL_COUNTRY_IDS.includes(c.id)),
+        sizeKm: WORLD_SIZE_KM, sepKm: 400, avoidKm: 25
+    };
+
+    const MODES = ["MOVE", "NO_MOVE", "NMPZ", "FLASH"];
     const TIMES = [0, 60, 180, 300];
+
+    // Setări de joc. mult = multiplicator de distanță (distanța se înmulțește cu el înainte de scor),
+    // flash = cât timp vezi locul în modul Flash (secunde), hp = viața din duel (0 = 5 runde pe puncte).
+    const DEFAULT_SETTINGS = { pack: "world", time: 0, mode: "MOVE", mult: 1, flash: 0.1, hp: 0 };
+    const LIMITS = { mult: [0.1, 10], flash: [0.1, 30], hp: [500, 100000] };
+    const HP_MAX_ROUNDS = 40;
+
+    const round2 = (n) => Math.round(Number(n) * 100) / 100;
+
+    /** Completează setările lipsă (de exemplu din linkuri vechi) cu valorile implicite. */
+    function normalizeSettings(s) {
+        const o = { ...DEFAULT_SETTINGS, ...(s || {}) };
+        o.time = Number(o.time);
+        o.mult = round2(o.mult);
+        o.flash = round2(o.flash);
+        o.hp = Math.round(Number(o.hp));
+        return o;
+    }
+
+    /** Numărul maxim de runde: 5, iar în duelul cu viață până cade cineva (cu o limită de siguranță). */
+    function maxRounds(settings) {
+        return settings && settings.hp > 0 ? HP_MAX_ROUNDS : MAX_ROUNDS;
+    }
 
     // ---------- Generator pseudo-aleator cu seed (aceleași locații pentru toți cu același seed) ----------
 
@@ -111,6 +158,23 @@
     function candidatesForRound(pack, seed, roundIndex, attempt, count, avoid) {
         const rng = createRng([seed, pack.id, roundIndex, attempt || 0].join("|"));
         const avoided = new Set(avoid || []);
+        if (pack.places) {
+            const placeWeight = (p) => (avoided.has(p.c) && pack.places.length > 8 ? 0.2 : 1);
+            const list = [];
+            for (let i = 0; i < count; i++) {
+                const place = pickWeighted(pack.places, placeWeight, rng);
+                let lat = place.lat;
+                let lng = place.lng;
+                if (pack.jitterKm) {
+                    const dist = pack.jitterKm * Math.sqrt(rng());
+                    const angle = rng() * 2 * Math.PI;
+                    lat += (dist * Math.cos(angle)) / 111.32;
+                    lng += (dist * Math.sin(angle)) / (111.32 * Math.max(Math.cos((lat * Math.PI) / 180), 0.2));
+                }
+                list.push({ lat, lng, country: place.c, place: place.id, radius: place.r || pack.radius });
+            }
+            return list;
+        }
         const countryWeight = (c) => c.w * (avoided.has(c.id) && pack.countries.length > 3 ? 0.15 : 1);
         const out = [];
         for (let i = 0; i < count; i++) {
@@ -131,8 +195,22 @@
 
     function countryName(countryId, lang) {
         const c = COUNTRY_BY_ID[countryId];
-        if (!c) return countryId;
-        return lang === "en" ? c.en : c.ro;
+        if (c) return lang === "en" ? c.en : c.ro;
+        const extra = EXTRA_COUNTRIES[countryId];
+        if (extra) return lang === "en" ? extra[0] : extra[1];
+        return countryId;
+    }
+
+    function placeName(placeId, lang) {
+        const p = PLACE_BY_ID[placeId];
+        if (!p) return placeId;
+        return lang === "en" ? p.en : p.ro;
+    }
+
+    /** Textul locului pentru ecranul de rezultat: "Taj Mahal, India" sau doar țara. */
+    function locationLabel(loc, lang) {
+        const country = countryName(loc.country, lang);
+        return loc.place && PLACE_BY_ID[loc.place] ? placeName(loc.place, lang) + ", " + country : country;
     }
 
     // ---------- Distanță și scor ----------
@@ -152,9 +230,10 @@
         return others.every((o) => haversineKm(loc, o) >= minKm);
     }
 
-    function scoreFor(distKm, sizeKm) {
-        if (distKm < PERFECT_KM) return MAX_SCORE;
-        return Math.min(MAX_SCORE, Math.max(0, Math.round(MAX_SCORE * Math.exp((-10 * distKm) / sizeKm))));
+    function scoreFor(distKm, sizeKm, mult) {
+        const d = distKm * (mult || 1);
+        if (d < PERFECT_KM) return MAX_SCORE;
+        return Math.min(MAX_SCORE, Math.max(0, Math.round(MAX_SCORE * Math.exp((-10 * d) / sizeKm))));
     }
 
     /** Cheia de traducere pentru rangul final (textul vine din i18n.js). */
@@ -199,28 +278,45 @@
 
     const SEED_RE = /^[A-Za-z0-9_-]{1,40}$/;
 
-    function validSettings(s) {
-        return Boolean(s) && Boolean(PACKS[s.pack]) && MODES.includes(s.mode) && TIMES.includes(s.time);
+    function inRange(v, [min, max]) {
+        return Number.isFinite(v) && v >= min && v <= max;
     }
 
-    /** Citește ?c=seed&p=pachet&m=mod&t=timp. Returnează null dacă linkul nu e valid. */
+    function validSettings(input) {
+        if (!input) return false;
+        const s = normalizeSettings(input);
+        return Boolean(PACKS[s.pack]) && MODES.includes(s.mode) && TIMES.includes(s.time) &&
+            inRange(s.mult, LIMITS.mult) && inRange(s.flash, LIMITS.flash) &&
+            Number.isInteger(s.hp) && (s.hp === 0 || inRange(s.hp, LIMITS.hp));
+    }
+
+    /** Citește ?c=seed&p=pachet&m=mod&t=timp&x=multiplicator&f=flash. Returnează null dacă linkul nu e valid. */
     function parseChallenge(search) {
         const params = new URLSearchParams(search || "");
         const seed = params.get("c");
         if (!seed || !SEED_RE.test(seed)) return null;
-        const settings = { pack: params.get("p"), mode: params.get("m"), time: Number(params.get("t")) };
+        const settings = normalizeSettings({
+            pack: params.get("p"), mode: params.get("m"), time: Number(params.get("t")),
+            mult: params.has("x") ? Number(params.get("x")) : 1,
+            flash: params.has("f") ? Number(params.get("f")) : DEFAULT_SETTINGS.flash,
+            hp: 0
+        });
         if (!validSettings(settings)) return null;
         return { seed, settings };
     }
 
-    function buildChallengeUrl(base, seed, settings) {
+    function buildChallengeUrl(base, seed, settingsIn) {
+        const settings = normalizeSettings(settingsIn);
         const params = new URLSearchParams({ c: seed, p: settings.pack, m: settings.mode, t: String(settings.time) });
+        if (settings.mult !== 1) params.set("x", String(settings.mult));
+        if (settings.mode === "FLASH") params.set("f", String(settings.flash));
         return base + "?" + params.toString();
     }
 
     const api = {
-        COUNTRIES, COUNTRY_BY_ID, MAX_ROUNDS, MAX_SCORE, PACKS, REGION_PACK_IDS, COUNTRY_PACK_IDS, MODES, TIMES,
-        createRng, candidatesForRound, inCountry, countryName, haversineKm, farFromAll, scoreFor,
+        COUNTRIES, COUNTRY_BY_ID, CAPITALS, URBAN, WONDERS, PLACE_BY_ID, CITY_POINTS, EXTRA_COUNTRIES,
+        MAX_ROUNDS, MAX_SCORE, DEFAULT_SETTINGS, LIMITS, HP_MAX_ROUNDS, normalizeSettings, maxRounds, PACKS, REGION_PACK_IDS, SPECIAL_PACK_IDS, COUNTRY_PACK_IDS, MODES, TIMES,
+        createRng, candidatesForRound, inCountry, countryName, placeName, locationLabel, haversineKm, farFromAll, scoreFor,
         ratingFor, roundMessage, formatDistance, dailySeed, dailyKey, randomSeed, validSettings,
         parseChallenge, buildChallengeUrl
     };
