@@ -109,6 +109,7 @@ class Room {
     snapshot() {
         return {
             t: "room",
+            v: Core.PROTOCOL_VERSION,
             code: this.code,
             hostId: this.hostId,
             settings: this.settings,

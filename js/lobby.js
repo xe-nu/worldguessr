@@ -184,14 +184,14 @@
     // ============================================================
 
     let bannerTimer;
-    function banner(text, ok) {
+    function banner(text, ok, sticky) {
         const el = $("conn-banner");
         clearTimeout(bannerTimer);
         if (!text) { el.hidden = true; return; }
         el.textContent = text;
         el.classList.toggle("ok", Boolean(ok));
         el.hidden = false;
-        if (ok) bannerTimer = setTimeout(() => { el.hidden = true; }, 2200);
+        if (ok && !sticky) bannerTimer = setTimeout(() => { el.hidden = true; }, 2200);
     }
 
     // ============================================================
@@ -200,6 +200,8 @@
 
     function bindNet() {
         Net.on("room", (msg) => {
+            // Serverul pornit înainte de o actualizare nu știe setările noi: spunem clar ce trebuie făcut.
+            if (msg.v !== Core.PROTOCOL_VERSION) banner(t("net.outdated"), false, true);
             msg.players.forEach((p) => { names[p.id] = p.name; });
             state.room = msg;
             sess.set(KEYS.room, { code: msg.code });

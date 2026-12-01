@@ -159,6 +159,7 @@
             "lobby.leave": "Părăsește camera",
 
             "net.connecting": "Se conectează la server…",
+            "net.outdated": "Serverul rulează o versiune veche. Oprește-l (Ctrl+C) și pornește-l din nou cu npm start.",
             "net.failed": "Nu mă pot conecta la serverul de joc. Multiplayer-ul are nevoie de serverul Node (npm start).",
             "net.lost": "Conexiunea s-a pierdut. Reîncerc…",
             "net.back": "Conexiune restabilită",
@@ -348,6 +349,7 @@
             "lobby.leave": "Leave room",
 
             "net.connecting": "Connecting to the server…",
+            "net.outdated": "The server is running an old version. Stop it (Ctrl+C) and start it again with npm start.",
             "net.failed": "Can't reach the game server. Multiplayer needs the Node server (npm start).",
             "net.lost": "Connection lost. Reconnecting…",
             "net.back": "Connection restored",

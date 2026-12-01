@@ -18,6 +18,8 @@
     // Orașele (capitale + zone urbane): hărțile rurale se țin departe de ele.
     const CITY_POINTS = [...CAPITALS, ...URBAN].map((p) => ({ lat: p.lat, lng: p.lng }));
 
+    // Crește când se schimbă protocolul de multiplayer: clientul avertizează dacă serverul pornit e mai vechi.
+    const PROTOCOL_VERSION = 2;
     const MAX_ROUNDS = 5;
     const MAX_SCORE = 5000;
     const PERFECT_KM = 0.025;
@@ -315,7 +317,7 @@
 
     const api = {
         COUNTRIES, COUNTRY_BY_ID, CAPITALS, URBAN, WONDERS, PLACE_BY_ID, CITY_POINTS, EXTRA_COUNTRIES,
-        MAX_ROUNDS, MAX_SCORE, DEFAULT_SETTINGS, LIMITS, HP_MAX_ROUNDS, normalizeSettings, maxRounds, PACKS, REGION_PACK_IDS, SPECIAL_PACK_IDS, COUNTRY_PACK_IDS, MODES, TIMES,
+        PROTOCOL_VERSION, MAX_ROUNDS, MAX_SCORE, DEFAULT_SETTINGS, LIMITS, HP_MAX_ROUNDS, normalizeSettings, maxRounds, PACKS, REGION_PACK_IDS, SPECIAL_PACK_IDS, COUNTRY_PACK_IDS, MODES, TIMES,
         createRng, candidatesForRound, inCountry, countryName, placeName, locationLabel, haversineKm, farFromAll, scoreFor,
         ratingFor, roundMessage, formatDistance, dailySeed, dailyKey, randomSeed, validSettings,
         parseChallenge, buildChallengeUrl
