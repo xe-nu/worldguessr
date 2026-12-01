@@ -178,7 +178,7 @@ class Room {
         this.graceEndsAt = 0;
         for (const p of this.players.values()) { p.guess = undefined; p.ready = false; p.nextReady = false; }
         this.sendRoom();
-        this.broadcast({ t: "round", n, total: this.maxRounds() });
+        this.broadcast({ t: "round", n, total: this.maxRounds(), dmgMult: Core.damageMultiplier(this.settings, n) });
         if (this.locs[n]) this.announceLoc(n);
     }
 
@@ -263,10 +263,12 @@ class Room {
         });
         // Duelul cu viață: cine a luat mai puține puncte pierde viață egală cu diferența față de cel mai bun scor al rundei.
         const best = Math.max(...entries.map((e) => e.points));
+        const dmgMult = hpMode ? Core.damageMultiplier(this.settings, this.round) : 1;
         const results = entries.map(({ p, guess, dist, points }) => {
-            const damage = hpMode ? best - points : 0;
+            const rawDamage = hpMode ? best - points : 0;
+            const damage = Math.round(rawDamage * dmgMult);
             if (hpMode) p.hp = Math.max(0, p.hp - damage);
-            return { id: p.id, name: p.name, lat: guess ? guess.lat : null, lng: guess ? guess.lng : null, dist, points, none: !guess, damage, hp: p.hp };
+            return { id: p.id, name: p.name, lat: guess ? guess.lat : null, lng: guess ? guess.lng : null, dist, points, none: !guess, rawDamage, damage, hp: p.hp };
         });
         this.history.push({ n: this.round, loc, results });
         const totals = {};
@@ -275,7 +277,7 @@ class Room {
         const knockout = hpMode && [...this.players.values()].some((p) => p.hp <= 0);
         this.ended = knockout || this.round >= this.maxRounds();
         this.phase = "result";
-        this.lastResult = { t: "result", n: this.round, loc, results, totals, hp, hpMode, last: this.ended };
+        this.lastResult = { t: "result", n: this.round, loc, results, totals, hp, hpMode, dmgMult, last: this.ended };
         this.broadcast(this.lastResult);
         this.sendRoom();
         this.setTimer("next", this.cfg.nextTimeoutMs, () => this.advance());
@@ -338,7 +340,7 @@ class Room {
         send({ t: "game", seed: this.seed, settings: this.settings, total: this.maxRounds(), resumed: true });
         if (this.phase === "final") { send(this.finalMsg); return; }
         if (this.phase === "result") { send(this.lastResult); return; }
-        send({ t: "round", n: this.round, total: this.maxRounds() });
+        send({ t: "round", n: this.round, total: this.maxRounds(), dmgMult: Core.damageMultiplier(this.settings, this.round) });
         if (this.locs[this.round]) send({ t: "loc", n: this.round, loc: this.locs[this.round] });
         if (this.phase === "playing") {
             const durationMs = this.settings.time * 1000;

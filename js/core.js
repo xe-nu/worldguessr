@@ -81,8 +81,8 @@
 
     // Setări de joc. mult = multiplicator de distanță (distanța se înmulțește cu el înainte de scor),
     // flash = cât timp vezi locul în modul Flash (secunde), hp = viața din duel (0 = 5 runde pe puncte).
-    const DEFAULT_SETTINGS = { pack: "world", time: 0, mode: "MOVE", mult: 1, flash: 0.1, hp: 0 };
-    const LIMITS = { mult: [0.1, 10], flash: [0.1, 30], hp: [500, 100000] };
+    const DEFAULT_SETTINGS = { pack: "world", time: 0, mode: "MOVE", mult: 1, flash: 0.1, hp: 0, dmgStart: 1, dmgStep: 0.3 };
+    const LIMITS = { mult: [0.1, 10], flash: [0.1, 30], hp: [500, 100000], dmgStart: [0.1, 10], dmgStep: [0, 5] };
     const HP_MAX_ROUNDS = 40;
 
     const round2 = (n) => Math.round(Number(n) * 100) / 100;
@@ -94,7 +94,18 @@
         o.mult = round2(o.mult);
         o.flash = round2(o.flash);
         o.hp = Math.round(Number(o.hp));
+        o.dmgStart = round2(o.dmgStart);
+        o.dmgStep = round2(o.dmgStep);
         return o;
+    }
+
+    /**
+     * Multiplicatorul de daune al unei runde în duelul cu viață, ca în GeoGuessr: crește în fiecare rundă.
+     * Cu valorile implicite: runda 1 = 1.0, runda 2 = 1.3, runda 3 = 1.6, runda 4 = 1.9...
+     */
+    function damageMultiplier(settings, round) {
+        const s = normalizeSettings(settings);
+        return round2(s.dmgStart + s.dmgStep * (Math.max(1, round) - 1));
     }
 
     /** Numărul maxim de runde: 5, iar în duelul cu viață până cade cineva (cu o limită de siguranță). */
@@ -288,7 +299,7 @@
         if (!input) return false;
         const s = normalizeSettings(input);
         return Boolean(PACKS[s.pack]) && MODES.includes(s.mode) && TIMES.includes(s.time) &&
-            inRange(s.mult, LIMITS.mult) && inRange(s.flash, LIMITS.flash) &&
+            inRange(s.mult, LIMITS.mult) && inRange(s.flash, LIMITS.flash) && inRange(s.dmgStart, LIMITS.dmgStart) && inRange(s.dmgStep, LIMITS.dmgStep) &&
             Number.isInteger(s.hp) && (s.hp === 0 || inRange(s.hp, LIMITS.hp));
     }
 
@@ -317,7 +328,7 @@
 
     const api = {
         COUNTRIES, COUNTRY_BY_ID, CAPITALS, URBAN, WONDERS, PLACE_BY_ID, CITY_POINTS, EXTRA_COUNTRIES,
-        PROTOCOL_VERSION, MAX_ROUNDS, MAX_SCORE, DEFAULT_SETTINGS, LIMITS, HP_MAX_ROUNDS, normalizeSettings, maxRounds, PACKS, REGION_PACK_IDS, SPECIAL_PACK_IDS, COUNTRY_PACK_IDS, MODES, TIMES,
+        PROTOCOL_VERSION, MAX_ROUNDS, MAX_SCORE, DEFAULT_SETTINGS, LIMITS, HP_MAX_ROUNDS, normalizeSettings, maxRounds, damageMultiplier, PACKS, REGION_PACK_IDS, SPECIAL_PACK_IDS, COUNTRY_PACK_IDS, MODES, TIMES,
         createRng, candidatesForRound, inCountry, countryName, placeName, locationLabel, haversineKm, farFromAll, scoreFor,
         ratingFor, roundMessage, formatDistance, dailySeed, dailyKey, randomSeed, validSettings,
         parseChallenge, buildChallengeUrl

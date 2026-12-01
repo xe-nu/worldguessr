@@ -328,6 +328,7 @@ test("duel cu viață: pierzi diferența de scor, jocul continuă peste 5 runde 
     assert.strictEqual(a.last("room").players.find((p) => p.id === A).hp, 6000);
 
     let round = 0;
+    let hpB = 6000;
     for (; round < 10; round++) {
         const n = round + 1;
         playRound(ctx, a, b, n, { lat: 40, lng: 10 }, { lat: -30, lng: 150 });
@@ -335,8 +336,12 @@ test("duel cu viață: pierzi diferența de scor, jocul continuă peste 5 runde 
         const ra = res.results.find((r) => r.id === A);
         const rb = res.results.find((r) => r.id === B);
         assert.strictEqual(ra.damage, 0);
-        assert.strictEqual(rb.damage, ra.points - rb.points);
-        assert.strictEqual(res.hp[B], Math.max(0, 6000 - (round + 1) * (ra.points - rb.points)));
+        const mult = core.damageMultiplier(core.normalizeSettings(HP_SETTINGS), n);
+        assert.strictEqual(res.dmgMult, mult);
+        assert.strictEqual(rb.rawDamage, ra.points - rb.points);
+        assert.strictEqual(rb.damage, Math.round((ra.points - rb.points) * mult));
+        hpB = Math.max(0, hpB - rb.damage);
+        assert.strictEqual(res.hp[B], hpB);
         if (res.last) break;
         ctx.rooms.handle(a, { t: "next" });
         ctx.rooms.handle(b, { t: "next" });
@@ -383,7 +388,7 @@ test("setările noi sunt validate și păstrate (flash, multiplicator, viață)"
     const ctx = setup();
     const { a } = lobby(ctx);
     ctx.rooms.handle(a, { t: "settings", settings: { pack: "wonders", mode: "FLASH", time: 0, mult: 2, flash: 0.5, hp: 4000 } });
-    assert.deepStrictEqual(a.last("room").settings, { pack: "wonders", mode: "FLASH", time: 0, mult: 2, flash: 0.5, hp: 4000 });
+    assert.deepStrictEqual(a.last("room").settings, core.normalizeSettings({ pack: "wonders", mode: "FLASH", time: 0, mult: 2, flash: 0.5, hp: 4000 }));
     ctx.rooms.handle(a, { t: "settings", settings: { pack: "world", mode: "MOVE", time: 0, mult: 99 } });
     assert.strictEqual(a.last("error").code, "bad_settings");
     assert.strictEqual(a.last("room").settings.pack, "wonders");
@@ -416,4 +421,36 @@ test("schimbarea setărilor pe ecranul final anulează cererile de revanșă", (
     ctx.rooms.handle(b, { t: "rematch" });
     assert.strictEqual(a.all("game").length, games + 1);
     assert.strictEqual(a.last("game").settings.pack, "jp");
+});
+
+test("daunele cresc în fiecare rundă: 1.0, 1.3, 1.6, 1.9", () => {
+    const s = core.normalizeSettings({ hp: 6000 });
+    assert.deepStrictEqual([1, 2, 3, 4].map((r) => core.damageMultiplier(s, r)), [1, 1.3, 1.6, 1.9]);
+    const custom = core.normalizeSettings({ hp: 6000, dmgStart: 2, dmgStep: 0.5 });
+    assert.deepStrictEqual([1, 2, 3].map((r) => core.damageMultiplier(custom, r)), [2, 2.5, 3]);
+    assert.strictEqual(core.damageMultiplier(core.normalizeSettings({ dmgStep: 0 }), 9), 1);
+});
+
+test("runda anunță multiplicatorul de daune curent", () => {
+    const ctx = setup();
+    const a = ctx.mk(A);
+    const b = ctx.mk(B);
+    ctx.rooms.handle(a, { t: "create", id: A, name: "A", settings: { ...HP_SETTINGS, hp: 20000, dmgStart: 1, dmgStep: 0.3 } });
+    ctx.rooms.handle(b, { t: "join", id: B, name: "B", code: a.last("room").code });
+    ctx.rooms.handle(a, { t: "start" });
+    assert.strictEqual(a.last("round").dmgMult, 1);
+    playRound(ctx, a, b, 1, { lat: 40, lng: 10 }, { lat: 41, lng: 11 });
+    ctx.rooms.handle(a, { t: "next" });
+    ctx.rooms.handle(b, { t: "next" });
+    assert.strictEqual(b.last("round").dmgMult, 1.3);
+});
+
+test("setările de daune sunt validate", () => {
+    const ctx = setup();
+    const { a } = lobby(ctx);
+    ctx.rooms.handle(a, { t: "settings", settings: { pack: "world", mode: "MOVE", time: 0, hp: 6000, dmgStart: 1.5, dmgStep: 0.2 } });
+    assert.strictEqual(a.last("room").settings.dmgStart, 1.5);
+    assert.strictEqual(a.last("room").settings.dmgStep, 0.2);
+    ctx.rooms.handle(a, { t: "settings", settings: { pack: "world", mode: "MOVE", time: 0, dmgStep: 9 } });
+    assert.strictEqual(a.last("error").code, "bad_settings");
 });
