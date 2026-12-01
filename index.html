@@ -20,7 +20,7 @@
             if (savedLang === "ro" || savedLang === "en") document.documentElement.setAttribute("lang", savedLang);
         } catch (e) { /* localStorage indisponibil */ }
     </script>
-    <link rel="stylesheet" href="css/style.css?v=9">
+    <link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
 
@@ -49,6 +49,11 @@
         <symbol id="i-exit" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></symbol>
         <symbol id="i-crown" viewBox="0 0 24 24"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M5 20h14"/></symbol>
         <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+
+        <symbol id="i-landmark" viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V10"/><path d="M9.5 21V10"/><path d="M14.5 21V10"/><path d="M19 21V10"/><path d="m2 10 10-7 10 7z"/></symbol>
+        <symbol id="i-building" viewBox="0 0 24 24"><rect width="12" height="18" x="3" y="3" rx="1"/><path d="M15 9h4a2 2 0 0 1 2 2v10h-6"/><path d="M7 7h4M7 11h4M7 15h4"/></symbol>
+        <symbol id="i-tree" viewBox="0 0 24 24"><path d="M12 22v-6"/><path d="M12 16c-4.2 0-6.6-3-5.4-6.2C4.6 8.9 4.6 5.4 7.6 4.6 9.2 1.4 14.8 1.4 16.4 4.6c3 .8 3 4.3 1 5.2C18.6 13 16.2 16 12 16z"/></symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" x2="20" y1="7" y2="7"/><circle cx="9" cy="7" r="2"/><line x1="4" x2="20" y1="17" y2="17"/><circle cx="15" cy="17" r="2"/></symbol>
 
         <symbol id="logo-mark" viewBox="0 0 32 32">
             <rect width="32" height="32" rx="9" fill="var(--accent)"/>
@@ -160,6 +165,8 @@
                 <div class="group" id="pack-group">
                     <h3 class="group-head" data-i18n="group.regions">Regiuni</h3>
                     <div class="tiles tiles-regions" id="pack-regions"></div>
+                    <h3 class="group-head" data-i18n="group.special">Hărți tematice</h3>
+                    <div class="tiles tiles-regions" id="pack-special"></div>
                     <h3 class="group-head" data-i18n="group.countries">Țări</h3>
                     <div class="tiles tiles-countries" id="pack-countries"></div>
                 </div>
@@ -181,8 +188,21 @@
                             <button class="chip" type="button" data-mode="MOVE" aria-pressed="true" data-i18n="mode.MOVE">Move</button>
                             <button class="chip" type="button" data-mode="NO_MOVE" aria-pressed="false" data-i18n="mode.NO_MOVE">No Move</button>
                             <button class="chip" type="button" data-mode="NMPZ" aria-pressed="false" data-i18n="mode.NMPZ">NMPZ</button>
+                            <button class="chip" type="button" data-mode="FLASH" aria-pressed="false" data-i18n="mode.FLASH">Flash</button>
                         </div>
                         <p class="hint" id="mode-hint"></p>
+                    </div>
+                </div>
+
+                <div class="setup-row">
+                    <div class="group">
+                        <h3 class="group-head" data-i18n="setting.mult">Multiplicator distanță</h3>
+                        <input type="number" id="mult-input" class="input num" min="0.1" max="10" step="0.1" value="1" inputmode="decimal">
+                        <p class="hint" data-i18n="setting.mult.hint"></p>
+                    </div>
+                    <div class="group" id="flash-group" hidden>
+                        <h3 class="group-head" data-i18n="setting.flash">Secunde de vizibilitate</h3>
+                        <input type="number" id="flash-input" class="input num" min="0.1" max="30" step="0.1" value="0.1" inputmode="decimal">
                     </div>
                 </div>
             </section>
@@ -256,7 +276,21 @@
                         <button class="chip" type="button" data-mode="MOVE" data-i18n="mode.MOVE">Move</button>
                         <button class="chip" type="button" data-mode="NO_MOVE" data-i18n="mode.NO_MOVE">No Move</button>
                         <button class="chip" type="button" data-mode="NMPZ" data-i18n="mode.NMPZ">NMPZ</button>
+                        <button class="chip" type="button" data-mode="FLASH" data-i18n="mode.FLASH">Flash</button>
                     </div>
+                </div>
+                <div class="group">
+                    <h3 class="group-head" data-i18n="setting.mult">Multiplicator distanță</h3>
+                    <input type="number" id="lobby-mult" class="input num" min="0.1" max="10" step="0.1" inputmode="decimal">
+                </div>
+                <div class="group" id="lobby-flash-group" hidden>
+                    <h3 class="group-head" data-i18n="setting.flash">Secunde de vizibilitate</h3>
+                    <input type="number" id="lobby-flash" class="input num" min="0.1" max="30" step="0.1" inputmode="decimal">
+                </div>
+                <div class="group" id="lobby-hp-group">
+                    <h3 class="group-head" data-i18n="setting.hp">Viață în duel</h3>
+                    <input type="number" id="lobby-hp" class="input num" min="0" max="100000" step="500" inputmode="numeric">
+                    <p class="hint" data-i18n="setting.hp.hint">0 = 5 runde pe puncte.</p>
                 </div>
             </div>
 
@@ -275,11 +309,12 @@
 <section id="game-ui" class="screen" hidden>
     <div id="street-view" aria-label="Vedere Street View" data-i18n-aria="sv.label"></div>
     <div id="nmpz-layer" class="nmpz-blocker" hidden></div>
+    <div id="flash-layer" class="flash-layer" hidden><span id="flash-text"></span></div>
 
     <div class="hud">
         <div class="hud-left">
             <div class="hud-chip">
-                <span class="hud-label"><span data-i18n="hud.round">Runda</span> <b id="current-round">1</b>/5</span>
+                <span class="hud-label"><span data-i18n="hud.round">Runda</span> <b id="current-round">1</b><span id="round-max">/5</span></span>
                 <div class="round-dots" id="round-dots" aria-hidden="true"></div>
             </div>
             <div class="hud-chip hud-score">
@@ -345,7 +380,7 @@
     <div id="result-map"></div>
 
     <div class="result-top">
-        <span><span data-i18n="hud.round">Runda</span> <b id="result-round">1</b>/5</span>
+        <span><span data-i18n="hud.round">Runda</span> <b id="result-round">1</b><span id="result-max">/5</span></span>
         <i class="dot-sep"></i>
         <span><span data-i18n="result.total">Scor total</span> <b id="result-total">0</b></span>
     </div>
@@ -398,10 +433,55 @@
         <div id="final-map"></div>
         <ul class="round-list" id="round-list"></ul>
 
+        <div class="final-settings" id="final-settings" hidden>
+            <p class="muted" id="final-settings-note" hidden data-i18n="final.settingsGuest">Doar gazda poate schimba setările.</p>
+            <div class="lobby-settings">
+                <div class="group">
+                    <h3 class="group-head" data-i18n="group.map">Harta</h3>
+                    <select id="final-pack" class="input select"></select>
+                </div>
+                <div class="group">
+                    <h3 class="group-head" data-i18n="group.time">Limită de timp</h3>
+                    <div class="segment" id="final-time">
+                        <button class="chip" type="button" data-time="0" data-i18n="time.none">Nelimitat</button>
+                        <button class="chip" type="button" data-time="60">1 min</button>
+                        <button class="chip" type="button" data-time="180">3 min</button>
+                        <button class="chip" type="button" data-time="300">5 min</button>
+                    </div>
+                </div>
+                <div class="group">
+                    <h3 class="group-head" data-i18n="group.mode">Mod de joc</h3>
+                    <div class="segment" id="final-mode">
+                        <button class="chip" type="button" data-mode="MOVE" data-i18n="mode.MOVE">Move</button>
+                        <button class="chip" type="button" data-mode="NO_MOVE" data-i18n="mode.NO_MOVE">No Move</button>
+                        <button class="chip" type="button" data-mode="NMPZ" data-i18n="mode.NMPZ">NMPZ</button>
+                        <button class="chip" type="button" data-mode="FLASH" data-i18n="mode.FLASH">Flash</button>
+                    </div>
+                </div>
+                <div class="group">
+                    <h3 class="group-head" data-i18n="setting.mult">Multiplicator distanță</h3>
+                    <input type="number" id="final-mult" class="input num" min="0.1" max="10" step="0.1" inputmode="decimal">
+                </div>
+                <div class="group" id="final-flash-group" hidden>
+                    <h3 class="group-head" data-i18n="setting.flash">Secunde de vizibilitate</h3>
+                    <input type="number" id="final-flash" class="input num" min="0.1" max="30" step="0.1" inputmode="decimal">
+                </div>
+                <div class="group" id="final-hp-group">
+                    <h3 class="group-head" data-i18n="setting.hp">Viață în duel</h3>
+                    <input type="number" id="final-hp" class="input num" min="0" max="100000" step="500" inputmode="numeric">
+                    <p class="hint" data-i18n="setting.hp.hint">0 = 5 runde pe puncte.</p>
+                </div>
+            </div>
+        </div>
+
         <div class="actions-row">
             <button class="btn btn-primary btn-lg" id="play-again-btn" type="button">
                 <svg class="icon"><use href="#i-redo"/></svg>
                 <span id="play-again-label" data-i18n="final.again">Joacă din nou</span>
+            </button>
+            <button class="btn btn-secondary btn-lg" id="final-settings-btn" type="button">
+                <svg class="icon"><use href="#i-sliders"/></svg>
+                <span data-i18n="final.settings">Setări</span>
             </button>
             <button class="btn btn-secondary btn-lg" id="share-btn" type="button">
                 <svg class="icon"><use href="#i-link"/></svg>
@@ -432,16 +512,17 @@
 <div id="confetti" aria-hidden="true"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="config.js?v=9"></script>
-<script src="js/regions.js?v=9"></script>
-<script src="js/i18n.js?v=9"></script>
-<script src="js/core.js?v=9"></script>
-<script src="js/backdrop.js?v=9"></script>
-<script src="js/net.js?v=9"></script>
-<script src="js/util.js?v=9"></script>
-<script src="js/gmaps.js?v=9"></script>
-<script src="js/game.js?v=9"></script>
-<script src="js/lobby.js?v=9"></script>
-<script src="js/app.js?v=9"></script>
+<script src="config.js?v=11"></script>
+<script src="js/regions.js?v=11"></script>
+<script src="js/places.js?v=11"></script>
+<script src="js/i18n.js?v=11"></script>
+<script src="js/core.js?v=11"></script>
+<script src="js/backdrop.js?v=11"></script>
+<script src="js/net.js?v=11"></script>
+<script src="js/util.js?v=11"></script>
+<script src="js/gmaps.js?v=11"></script>
+<script src="js/game.js?v=11"></script>
+<script src="js/lobby.js?v=11"></script>
+<script src="js/app.js?v=11"></script>
 </body>
 </html>

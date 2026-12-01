@@ -10,10 +10,13 @@ The interface is available in Romanian and English (it follows the browser the f
 
 - **5 rounds** of Street View with a result map after each round and a summary map at the end
 - **Duel mode (online multiplayer)**: create a room, send the code or link, both players get the same location each round. The server computes scores, so nobody can cheat by editing the page. If one player reloads the page or loses connection they rejoin the running game
-- **24 maps**: World, Europe, Americas, Asia & Oceania and 20 single-country maps (Romania, Japan, Israel, France, Germany, Italy, Spain, UK, USA, Canada, Brazil, Argentina, Mexico, Australia, India, South Korea, Turkey, Poland, Thailand, South Africa)
+- **28 maps**: World, Europe, Americas, Asia & Oceania, four themed maps (**Capitals**, **Wonders of the world** such as the Taj Mahal, Christ the Redeemer, Angkor Wat, the Statue of Liberty and the Great Wall, **Urban areas** and **Rural world**) and 20 single-country maps (Romania, Japan, Israel, France, Germany, Italy, Spain, UK, USA, Canada, Brazil, Argentina, Mexico, Australia, India, South Korea, Turkey, Poland, Thailand, South Africa)
 - **Varied locations**: points are picked at random inside country regions (not from a list of cities), the nearest official panorama is used, and recently seen places and countries are avoided, so you do not keep landing in capitals
 - **Navigation helpers**: save a checkpoint (`C`), jump back to it (`V`), return to the starting spot (`R`), and a circular compass that rotates with your view (click it to face north)
-- **Game modes**: Move, No Move, and NMPZ (no move, pan or zoom), with optional 1, 3 or 5 minute timers
+- **Game modes**: Move, No Move, NMPZ (no move, pan or zoom) and **Flash** (you see the location for only 0.1 s, or any duration you set from 0.1 to 30 s, then guess from memory), with optional 1, 3 or 5 minute timers. The compass is shown in every mode
+- **Distance multiplier** (0.1 to 10): the distance is multiplied before scoring, so above 1 is stricter and below 1 is more forgiving
+- **Duel with health points**: set a starting health (for example 6000). Each round the player with the lower score loses health equal to the score difference, and the duel runs until someone reaches 0. Leave it at 0 for the classic 5 rounds on points
+- **Change settings after a game** (map, timer, mode, multiplier, health) from the results screen, solo or in a duel (the host decides), then rematch without going back to the menu
 - **Daily challenge** and **challenge links** (a shared seed gives a friend the exact same five locations, no backend needed)
 - **Scoring inspired by GeoGuessr**: `5000 · e^(−10·d / size)`, where `size` depends on the map, so a 50 km miss costs far more in Israel than on the world map
 - The guess map is locked to the world (no grey area below Antarctica or beyond the date line)
@@ -76,6 +79,7 @@ config.js           optional API key / serverUrl
 server.js           static files + WebSocket server
 server/rooms.js     room and round logic for multiplayer (tested)
 js/regions.js       countries and the regions random points are drawn from
+js/places.js        hand-picked capitals, big cities and wonders for the themed maps
 js/core.js          pure game logic: seeded randomness, scoring, packs (tested, shared with the server)
 js/i18n.js          translations (ro, en)
 js/util.js          storage, screens, toast, shared state

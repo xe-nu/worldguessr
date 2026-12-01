@@ -361,6 +361,14 @@ kbd { font: inherit; }
 .lobby-settings .group:first-child { grid-column: 1 / -1; }
 .lobby-settings .segment { display: flex; }
 .lobby-settings .chip { flex: 1; }
+.num { font-variant-numeric: tabular-nums; }
+.setup .hint { margin: 8px 0 0; }
+.flash-layer { position: absolute; inset: 0; z-index: 3; background: #000; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--muted); font-weight: 600; font-size: 18px; }
+.mp-bar .hpbar { width: 64px; height: 6px; border-radius: 3px; background: var(--bg-3s); overflow: hidden; }
+.mp-bar .hpbar i { display: block; height: 100%; background: var(--c); transition: width 0.4s ease; }
+.final-settings { margin: 0 0 18px; padding: 16px; background: var(--bg-1); border: 1px solid var(--line); border-radius: 14px; }
+.final-settings .lobby-settings { border-top: 0; padding: 0; }
+.final-settings > p { margin: 0 0 12px; font-size: 14px; }
 .lobby-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 6px; }
 .lobby-start { display: flex; align-items: center; gap: 14px; }
 
@@ -508,7 +516,7 @@ kbd { font: inherit; }
 .result-place .icon { width: 16px; height: 16px; color: var(--accent-hi); }
 
 .rp-players { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
-.rp-players li { display: grid; grid-template-columns: 12px 1fr auto auto 76px; align-items: center; gap: 12px; font-size: 14.5px; }
+.rp-players li { display: grid; grid-template-columns: 12px 1fr auto auto minmax(76px, auto); align-items: center; gap: 12px; font-size: 14.5px; }
 .rp-players .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 .rp-players .pname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-players .pd { color: var(--muted); font-size: 13px; }
