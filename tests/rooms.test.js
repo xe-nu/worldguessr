@@ -102,7 +102,7 @@ test("gazda poate schimba setările în lobby, ceilalți nu", () => {
     ctx.rooms.handle(b, { t: "settings", settings: { pack: "jp", mode: "NMPZ", time: 60 } });
     assert.strictEqual(a.last("room").settings.pack, "world");
     ctx.rooms.handle(a, { t: "settings", settings: { pack: "jp", mode: "NMPZ", time: 60 } });
-    assert.deepStrictEqual(b.last("room").settings, { pack: "jp", mode: "NMPZ", time: 60 });
+    assert.deepStrictEqual(b.last("room").settings, core.normalizeSettings({ pack: "jp", mode: "NMPZ", time: 60 }));
 });
 
 test("joc complet: aceeași locație pentru toți, scoruri calculate pe server, câștigător", () => {
@@ -306,4 +306,114 @@ test("camerele abandonate sunt șterse", () => {
     ctx.clock.advance(2000);
     ctx.rooms.sweep();
     assert.strictEqual(ctx.rooms.rooms.size, 0);
+});
+
+const HP_SETTINGS = { pack: "world", mode: "MOVE", time: 0, hp: 6000, mult: 1, flash: 0.1 };
+
+function playRound(ctx, a, b, n, guessA, guessB, loc) {
+    ctx.rooms.handle(a, { t: "loc", n, loc: loc || LOC(40, 10) });
+    ctx.rooms.handle(a, { t: "ready", n });
+    ctx.rooms.handle(b, { t: "ready", n });
+    ctx.rooms.handle(a, { t: "guess", n, lat: guessA.lat, lng: guessA.lng });
+    ctx.rooms.handle(b, { t: "guess", n, lat: guessB.lat, lng: guessB.lng });
+}
+
+test("duel cu viață: pierzi diferența de scor, jocul continuă peste 5 runde până cade cineva", () => {
+    const ctx = setup();
+    const a = ctx.mk(A);
+    const b = ctx.mk(B);
+    ctx.rooms.handle(a, { t: "create", id: A, name: "Andrei", settings: HP_SETTINGS });
+    ctx.rooms.handle(b, { t: "join", id: B, name: "Ana", code: a.last("room").code });
+    ctx.rooms.handle(a, { t: "start" });
+    assert.strictEqual(a.last("room").players.find((p) => p.id === A).hp, 6000);
+
+    let round = 0;
+    for (; round < 10; round++) {
+        const n = round + 1;
+        playRound(ctx, a, b, n, { lat: 40, lng: 10 }, { lat: -30, lng: 150 });
+        const res = a.last("result");
+        const ra = res.results.find((r) => r.id === A);
+        const rb = res.results.find((r) => r.id === B);
+        assert.strictEqual(ra.damage, 0);
+        assert.strictEqual(rb.damage, ra.points - rb.points);
+        assert.strictEqual(res.hp[B], Math.max(0, 6000 - (round + 1) * (ra.points - rb.points)));
+        if (res.last) break;
+        ctx.rooms.handle(a, { t: "next" });
+        ctx.rooms.handle(b, { t: "next" });
+    }
+    assert.ok(round >= 1 && round < 9, "a durat " + (round + 1) + " runde");
+    assert.ok(round + 1 > 0);
+    ctx.rooms.handle(a, { t: "next" });
+    ctx.rooms.handle(b, { t: "next" });
+    const fin = a.last("final");
+    assert.strictEqual(fin.hpMode, true);
+    assert.strictEqual(fin.winnerId, A);
+    assert.strictEqual(fin.players.find((p) => p.id === B).hp, 0);
+});
+
+test("duel cu viață: egalitate la punctaj = nicio pierdere de viață", () => {
+    const ctx = setup();
+    const a = ctx.mk(A);
+    const b = ctx.mk(B);
+    ctx.rooms.handle(a, { t: "create", id: A, name: "A", settings: HP_SETTINGS });
+    ctx.rooms.handle(b, { t: "join", id: B, name: "B", code: a.last("room").code });
+    ctx.rooms.handle(a, { t: "start" });
+    playRound(ctx, a, b, 1, { lat: 41, lng: 11 }, { lat: 41, lng: 11 });
+    const res = a.last("result");
+    assert.strictEqual(res.hp[A], 6000);
+    assert.strictEqual(res.hp[B], 6000);
+});
+
+test("multiplicatorul de distanță se aplică scorului calculat de server", () => {
+    const run = (mult) => {
+        const ctx = setup();
+        const a = ctx.mk(A);
+        const b = ctx.mk(B);
+        ctx.rooms.handle(a, { t: "create", id: A, name: "A", settings: { pack: "world", mode: "MOVE", time: 0, mult } });
+        ctx.rooms.handle(b, { t: "join", id: B, name: "B", code: a.last("room").code });
+        ctx.rooms.handle(a, { t: "start" });
+        playRound(ctx, a, b, 1, { lat: 45, lng: 10 }, { lat: 45, lng: 10 });
+        return a.last("result").results[0].points;
+    };
+    assert.ok(run(3) < run(1));
+    assert.ok(run(0.2) > run(1));
+});
+
+test("setările noi sunt validate și păstrate (flash, multiplicator, viață)", () => {
+    const ctx = setup();
+    const { a } = lobby(ctx);
+    ctx.rooms.handle(a, { t: "settings", settings: { pack: "wonders", mode: "FLASH", time: 0, mult: 2, flash: 0.5, hp: 4000 } });
+    assert.deepStrictEqual(a.last("room").settings, { pack: "wonders", mode: "FLASH", time: 0, mult: 2, flash: 0.5, hp: 4000 });
+    ctx.rooms.handle(a, { t: "settings", settings: { pack: "world", mode: "MOVE", time: 0, mult: 99 } });
+    assert.strictEqual(a.last("error").code, "bad_settings");
+    assert.strictEqual(a.last("room").settings.pack, "wonders");
+});
+
+test("locații cu loc tematic păstrează id-ul locului", () => {
+    const ctx = setup();
+    const { a, b } = lobby(ctx);
+    ctx.rooms.handle(a, { t: "start" });
+    ctx.rooms.handle(a, { t: "loc", n: 1, loc: { pano: "TAJ1", lat: 27.17, lng: 78.04, country: "in", place: "tajmahal" } });
+    assert.strictEqual(b.last("loc").loc.place, "tajmahal");
+    assert.strictEqual(b.last("loc").loc.country, "in");
+});
+
+test("schimbarea setărilor pe ecranul final anulează cererile de revanșă", () => {
+    const ctx = setup();
+    const { a, b } = lobby(ctx);
+    ctx.rooms.handle(a, { t: "start" });
+    for (let n = 1; n <= core.MAX_ROUNDS; n++) {
+        playRound(ctx, a, b, n, { lat: 0, lng: 0 }, { lat: 0, lng: 0 }, LOC(10 + n, 10));
+        ctx.rooms.handle(a, { t: "next" });
+        ctx.rooms.handle(b, { t: "next" });
+    }
+    ctx.rooms.handle(b, { t: "rematch" });
+    ctx.rooms.handle(a, { t: "settings", settings: { pack: "jp", mode: "MOVE", time: 0 } });
+    assert.ok(a.last("rematchReset") && b.last("rematchReset"));
+    const games = a.all("game").length;
+    ctx.rooms.handle(a, { t: "rematch" });
+    assert.strictEqual(a.all("game").length, games); // b trebuie să ceară din nou
+    ctx.rooms.handle(b, { t: "rematch" });
+    assert.strictEqual(a.all("game").length, games + 1);
+    assert.strictEqual(a.last("game").settings.pack, "jp");
 });

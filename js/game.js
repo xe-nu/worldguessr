@@ -16,6 +16,9 @@
     const DAILY_SETTINGS = { pack: "world", time: 180, mode: "MOVE" };
     const RING_LENGTH = 326.73; // 2 * π * 52, cercul din SVG
 
+    const FINAL_IDS = { pack: "final-pack", time: "final-time", mode: "final-mode", mult: "final-mult", flash: "final-flash", flashGroup: "final-flash-group", hp: "final-hp" };
+    let finalSettings = null; // setările alese pe ecranul final (solo)
+
     const lang = () => I18n.getLanguage();
     const myId = () => WG.clientId();
 
@@ -48,6 +51,7 @@
             usedLocs: [],
             usedCountries: [],
             usedPanos: [],
+            usedPlaces: [],
             avoid: [],
             history: null
         };
@@ -68,6 +72,7 @@
             kind = "free";
         }
 
+        settings = Core.normalizeSettings({ ...settings, hp: 0 });
         const game = newGame({ kind, seed, settings });
         if (kind === "free") {
             // Jocurile libere evită locurile și țările văzute recent (jocurile cu seed trebuie să fie identice pentru toți).
@@ -86,13 +91,16 @@
         $("total-score").textContent = "0";
         setHidden("mp-bar", !game.mp);
         setHidden("grace-banner", true);
-        setHidden("nav-cluster", game.settings.mode === "NMPZ");
+        // Busola se vede în toate modurile; în NMPZ și Flash nu poți roti privirea, deci nu se apasă.
+        setHidden("nav-cluster", false);
         setHidden("nav-buttons", game.settings.mode !== "MOVE");
+        $("compass").disabled = game.settings.mode === "NMPZ" || game.settings.mode === "FLASH";
         $("rollback-btn").disabled = true;
     }
 
     /** Oprește jocul curent fără să schimbe ecranul. */
     function abort() {
+        if (state.game) clearTimeout(state.game.flashTimer);
         clearTimer();
         stopGrace();
         if (state.game) state.game.cancelled = true;
@@ -114,6 +122,7 @@
                 usedLocs: game.usedLocs,
                 usedCountries: game.usedCountries,
                 usedPanos: game.usedPanos,
+                usedPlaces: game.usedPlaces,
                 history: game.history,
                 isCancelled: () => game.cancelled || state.game !== game
             };
@@ -147,6 +156,7 @@
     // ============================================================
 
     function resetRoundUi(game) {
+        clearTimeout(game.flashTimer);
         game.guess = null;
         game.current = null;
         game.checkpoint = null;
@@ -178,8 +188,14 @@
             if (state.game !== game || game.phase !== "loading") return;
             WG.hideLoader();
             showPanorama(game, loc);
+            if (game.settings.mode === "FLASH") {
+                // Nu pornim cronometrul și „blițul" până nu s-a încărcat panorama.
+                await waitForPano(loc.pano, 5000);
+                if (state.game !== game || game.phase !== "loading") return;
+            }
             game.phase = "playing";
             startTimer(game, game.settings.time * 1000);
+            beginFlash(game);
             prefetch(game, game.round); // pregătește locația rundei următoare cât timp joci
         } catch (err) {
             settled = true;
@@ -198,6 +214,7 @@
     function showPanorama(game, loc) {
         const mode = game.settings.mode;
         const nmpz = mode === "NMPZ";
+        const canMove = mode === "MOVE";
         const options = {
             addressControl: false,
             showRoadLabels: false,
@@ -207,8 +224,8 @@
             panControl: false,
             zoomControl: !nmpz,
             disableDefaultUI: nmpz,
-            linksControl: mode === "MOVE",
-            clickToGo: mode === "MOVE",
+            linksControl: canMove,
+            clickToGo: canMove,
             scrollwheel: !nmpz,
             disableDoubleClickZoom: nmpz
         };
@@ -233,11 +250,28 @@
         game.usedLocs.push({ lat: loc.lat, lng: loc.lng });
         game.usedCountries.push(loc.country);
         game.usedPanos.push(loc.pano);
+        if (loc.place) game.usedPlaces.push(loc.place);
         if (game.kind === "free") recordSeen(loc);
 
         setHidden("nmpz-layer", !nmpz);
+        // Modul Flash: ecranul rămâne negru până începe runda, apoi locul se vede doar câteva clipe.
+        setHidden("flash-layer", mode !== "FLASH");
+        $("flash-text").textContent = "";
         $("rollback-btn").disabled = true;
         drawCompass(heading);
+    }
+
+    /** Modul Flash: locul se vede doar `flash` secunde, apoi ecranul se înnegrește. */
+    function beginFlash(game) {
+        if (game.settings.mode !== "FLASH") return;
+        clearTimeout(game.flashTimer);
+        $("flash-text").textContent = "";
+        setHidden("flash-layer", true);
+        game.flashTimer = setTimeout(() => {
+            if (state.game !== game || (game.phase !== "playing" && game.phase !== "submitted")) return;
+            $("flash-text").textContent = t("flash.hidden");
+            setHidden("flash-layer", false);
+        }, Math.round(game.settings.flash * 1000));
     }
 
     function onPanoStatus() {
@@ -302,7 +336,10 @@
     }
 
     function renderHud(game) {
+        const hpMode = game.settings.hp > 0;
         $("current-round").textContent = String(game.round);
+        $("round-max").textContent = hpMode ? "" : "/" + MAX_ROUNDS;
+        $("round-dots").hidden = hpMode;
         const dots = $("round-dots");
         if (dots.children.length !== MAX_ROUNDS) {
             dots.textContent = "";
@@ -470,6 +507,7 @@
 
     function faceNorth() {
         if (!maps.pano || !state.game || state.game.phase !== "playing") return;
+        if (state.game.settings.mode === "NMPZ" || state.game.settings.mode === "FLASH") return;
         maps.pano.setPov({ heading: 0, pitch: maps.pano.getPov().pitch });
     }
 
@@ -530,7 +568,7 @@
         let points = 0;
         if (guess) {
             dist = Core.haversineKm(actual, guess);
-            points = Core.scoreFor(dist, game.pack.sizeKm);
+            points = Core.scoreFor(dist, game.pack.sizeKm, game.settings.mult);
         }
         game.total += points;
         game.rounds.push({ actual, guess, dist, points });
@@ -557,7 +595,7 @@
     }
 
     function placeLabel(loc) {
-        return Core.countryName(loc.country, lang());
+        return Core.locationLabel(loc, lang());
     }
 
     /** Panoul de rezultat, comun pentru solo și multiplayer. */
@@ -565,6 +603,7 @@
         setHidden("round-summary", false);
         $("result-round").textContent = String(r.round);
         $("result-total").textContent = fmt(r.total);
+        $("result-max").textContent = r.hpMode ? "" : "/" + MAX_ROUNDS;
         $("round-message").textContent = t(Core.roundMessage(r.points));
         $("round-distance").textContent = distanceLabel(r.hasGuess, r.dist);
         $("round-place").textContent = t("result.in", { country: placeLabel(r.loc) });
@@ -591,7 +630,7 @@
                 pts.textContent = "+" + fmt(p.points);
                 const total = document.createElement("span");
                 total.className = "pt";
-                total.textContent = fmt(p.total);
+                total.textContent = r.hpMode ? "−" + fmt(p.damage || 0) + " → " + fmt(p.hp || 0) + " " + t("hp.unit") : fmt(p.total);
                 li.append(dot, name, dist, pts, total);
                 list.appendChild(li);
             });
@@ -714,8 +753,40 @@
         $("final-screen").scrollTop = 0;
     }
 
+    /** Panoul de setări de pe ecranul final: solo = oricine, multiplayer = doar gazda. */
+    function renderFinalSettings() {
+        const game = state.game;
+        if (game && game.mp) {
+            const room = state.room;
+            const isHost = Boolean(room && room.hostId === myId());
+            WG.renderSettingsControls(FINAL_IDS, room ? room.settings : game.settings, isHost);
+            setHidden("final-settings-note", isHost);
+            setHidden("final-hp-group", false);
+        } else {
+            WG.renderSettingsControls(FINAL_IDS, finalSettings || state.settings, true);
+            setHidden("final-settings-note", true);
+            setHidden("final-hp-group", true);
+        }
+    }
+
+    function changeFinalSettings(patch) {
+        const game = state.game;
+        if (game && game.mp) {
+            if (state.room && state.room.hostId === myId()) Net.send({ t: "settings", settings: { ...state.room.settings, ...patch } });
+            return;
+        }
+        finalSettings = Core.normalizeSettings({ ...(finalSettings || state.settings), ...patch, hp: 0 });
+        if (!state.challenge) {
+            state.settings = { ...finalSettings };
+            store.set(KEYS.settings, state.settings);
+        }
+        renderFinalSettings();
+    }
+
     function finishGame(game) {
         game.phase = "final";
+        finalSettings = { ...game.settings };
+        setHidden("final-settings", true);
         showFinalScreen();
         setHidden("final-standings", true);
         setHidden("final-rating", false);
@@ -871,12 +942,23 @@
             dot.style.setProperty("--c", info.color);
             const name = document.createElement("span");
             name.textContent = info.isMe ? t("ui.you") : info.name;
+            const hpMode = game.settings.hp > 0;
             const score = document.createElement("b");
-            score.textContent = fmt(p.total || 0);
+            score.textContent = hpMode ? fmt(p.hp || 0) + " " + t("hp.unit") : fmt(p.total || 0);
             const st = document.createElement("span");
             st.className = "state";
             st.textContent = !p.connected ? t("mp.offline") : (game.phase === "playing" || game.phase === "submitted") ? (guessed ? "✓ " + t("mp.guessed") : t("mp.thinking")) : "";
-            li.append(dot, name, score, st);
+            if (hpMode) {
+                const hpbar = document.createElement("span");
+                hpbar.className = "hpbar";
+                hpbar.style.setProperty("--c", info.color);
+                const fill = document.createElement("i");
+                fill.style.width = Math.max(0, Math.min(100, ((p.hp || 0) / game.settings.hp) * 100)) + "%";
+                hpbar.appendChild(fill);
+                li.append(dot, name, hpbar, score, st);
+            } else {
+                li.append(dot, name, score, st);
+            }
             bar.appendChild(li);
         });
     }
@@ -915,7 +997,7 @@
 
     /** Căutăm o locație și o propunem serverului. Prima propunere primită de server câștigă pentru toți. */
     async function mpPropose(game, n) {
-        if (n > MAX_ROUNDS || game.mp.proposed[n]) return;
+        if (n > Core.maxRounds(game.settings) || game.mp.proposed[n]) return;
         game.mp.proposed[n] = true;
         for (let attempt = 0; attempt < 3; attempt++) {
             if (state.game !== game) return;
@@ -963,6 +1045,7 @@
         WG.hideLoader();
         game.phase = "playing";
         startTimer(game, msg.durationMs);
+        beginFlash(game);
         renderMpBar();
         mpPropose(game, game.round + 1); // pregătim runda următoare cât timp joci
     }
@@ -1042,6 +1125,7 @@
             hasGuess: !mine.none,
             loc: msg.loc,
             last: msg.last,
+            hpMode: Boolean(msg.hpMode),
             players
         });
         drawResultMap(msg.loc, players.filter((p) => !p.none).map((p) => ({ lat: p.lat, lng: p.lng, color: p.color })));
@@ -1072,13 +1156,14 @@
         WG.hideLoader();
         game.phase = "final";
         game.mp.rematch = {};
+        setHidden("final-settings", true);
         showFinalScreen();
 
         const mineEntry = msg.players.find((p) => p.id === myId());
         const winner = msg.winnerId ? msg.players.find((p) => p.id === msg.winnerId) : null;
         const iWon = msg.winnerId === myId();
         $("final-title").textContent = msg.winnerId === null ? t("final.draw") : iWon ? t("final.win") : t("final.lose", { name: winner ? winner.name : "?" });
-        countUp($("final-score-display"), mineEntry ? mineEntry.total : 0, 1000);
+        countUp($("final-score-display"), mineEntry ? (msg.hpMode ? mineEntry.hp : mineEntry.total) : 0, 1000);
         setHidden("final-rating", true);
         setHidden("final-record", true);
         setHidden("share-btn", true);
@@ -1104,7 +1189,7 @@
             name.textContent = info.isMe ? t("ui.you") + " (" + p.name + ")" : p.name;
             const score = document.createElement("span");
             score.className = "score";
-            score.textContent = fmt(p.total);
+            score.textContent = msg.hpMode ? fmt(p.hp) + " " + t("hp.unit") : fmt(p.total);
             li.append(pos, dot, name, score);
             if (p.id === msg.winnerId) {
                 const crown = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1142,7 +1227,15 @@
         }
     }
 
+    function mpRematchReset() {
+        const game = state.game;
+        if (!game || !game.mp || game.phase !== "final") return;
+        $("play-again-label").textContent = t("final.rematch");
+        $("play-again-btn").disabled = false;
+    }
+
     function bindNet() {
+        Net.on("rematchReset", mpRematchReset);
         Net.on("game", mpStart);
         Net.on("round", mpRound);
         Net.on("loc", mpLoc);
@@ -1157,6 +1250,7 @@
         Net.on("room", () => {
             Promise.resolve().then(() => {
                 if (state.game && state.game.mp) { renderMpBar(); renderNextStatus(); }
+                if (!$("final-settings").hidden) renderFinalSettings();
             });
         });
     }
@@ -1192,10 +1286,17 @@
             if (game && game.mp) {
                 Net.send({ t: "rematch" });
             } else {
-                startGame("free", game ? game.settings : state.settings);
+                startGame("free", finalSettings || (game ? game.settings : state.settings));
             }
         });
         $("share-btn").addEventListener("click", shareChallenge);
+        WG.fillPackSelect($("final-pack"));
+        WG.bindSettingsControls(FINAL_IDS, changeFinalSettings);
+        $("final-settings-btn").addEventListener("click", () => {
+            const panel = $("final-settings");
+            panel.hidden = !panel.hidden;
+            if (!panel.hidden) renderFinalSettings();
+        });
         $("to-menu-btn").addEventListener("click", () => WG.leaveToMenu());
 
         $("retry-btn").addEventListener("click", () => {
@@ -1229,6 +1330,8 @@
     }
 
     function onLanguageChange() {
+        WG.refreshPackSelect($("final-pack"));
+        if (!$("final-settings").hidden) renderFinalSettings();
         updateCompassLabels();
         $("spawn-btn").title = t("nav.spawnTip");
         $("checkpoint-btn").title = t("nav.checkpointTip");

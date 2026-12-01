@@ -16,6 +16,8 @@ const MAX_PLAYERS = 4;
 const MAX_ROOMS = 300;
 const ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 const PANO_RE = /^[A-Za-z0-9_\-]{1,120}$/;
+const PLACE_RE = /^[a-z0-9]{1,40}$/;
+const COUNTRY_RE = /^[a-z]{2}$/;
 
 const DEFAULTS = {
     graceMs: 30000,       // cât timp mai au ceilalți după ce primul jucător a ghicit
@@ -41,7 +43,8 @@ function validGuess(g) {
 
 function validLoc(loc) {
     return loc && typeof loc.pano === "string" && PANO_RE.test(loc.pano) && validGuess(loc) &&
-        (loc.country === null || loc.country === undefined || typeof loc.country === "string");
+        (loc.country === null || loc.country === undefined || typeof loc.country === "string") &&
+        (loc.place === undefined || (typeof loc.place === "string" && PLACE_RE.test(loc.place)));
 }
 
 class Room {
@@ -67,6 +70,7 @@ class Room {
     // ---------- utilitare ----------
 
     get cfg() { return this.manager.cfg; }
+    maxRounds() { return Core.maxRounds(this.settings); }
     now() { return this.manager.clock.now(); }
 
     setTimer(name, ms, fn) {
@@ -109,7 +113,7 @@ class Room {
             hostId: this.hostId,
             settings: this.settings,
             phase: this.phase,
-            players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, connected: p.connected, total: p.total }))
+            players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, connected: p.connected, total: p.total, hp: p.hp }))
         };
     }
 
@@ -120,7 +124,7 @@ class Room {
     // ---------- membri ----------
 
     addPlayer(id, name, conn) {
-        const player = { id, name, conn, connected: true, lostAt: 0, total: 0, guess: undefined, ready: false, nextReady: false, rematch: false };
+        const player = { id, name, conn, connected: true, lostAt: 0, total: 0, hp: 0, guess: undefined, ready: false, nextReady: false, rematch: false };
         this.players.set(id, player);
         return player;
     }
@@ -159,8 +163,9 @@ class Room {
         this.lastResult = null;
         this.finalMsg = null;
         this.round = 0;
-        for (const p of this.players.values()) { p.total = 0; p.rematch = false; }
-        this.broadcast({ t: "game", seed: this.seed, settings: this.settings, total: Core.MAX_ROUNDS });
+        this.ended = false;
+        for (const p of this.players.values()) { p.total = 0; p.rematch = false; p.hp = this.settings.hp; }
+        this.broadcast({ t: "game", seed: this.seed, settings: this.settings, total: this.maxRounds() });
         this.beginRound(1);
     }
 
@@ -172,7 +177,7 @@ class Room {
         this.graceEndsAt = 0;
         for (const p of this.players.values()) { p.guess = undefined; p.ready = false; p.nextReady = false; }
         this.sendRoom();
-        this.broadcast({ t: "round", n, total: Core.MAX_ROUNDS });
+        this.broadcast({ t: "round", n, total: this.maxRounds() });
         if (this.locs[n]) this.announceLoc(n);
     }
 
@@ -182,13 +187,14 @@ class Room {
     }
 
     propose(n, loc) {
-        if (!Number.isInteger(n) || n < this.round || n > Core.MAX_ROUNDS) return;
+        if (!Number.isInteger(n) || n < this.round || n > this.maxRounds()) return;
         if (this.phase === "lobby" || this.phase === "final") return;
         if (!validLoc(loc) || this.locs[n]) return;
         this.locs[n] = {
             pano: loc.pano, lat: loc.lat, lng: loc.lng,
-            country: loc.country && Core.COUNTRY_BY_ID[loc.country] ? loc.country : null
+            country: COUNTRY_RE.test(loc.country || "") ? loc.country : null
         };
+        if (loc.place) this.locs[n].place = loc.place;
         if (n === this.round && this.phase === "loading") this.announceLoc(n);
     }
 
@@ -246,18 +252,29 @@ class Room {
         this.clearAllTimers();
         const loc = this.locs[this.round];
         const pack = Core.PACKS[this.settings.pack];
-        const results = [...this.players.values()].map((p) => {
+        const hpMode = this.settings.hp > 0;
+        const entries = [...this.players.values()].map((p) => {
             const guess = p.guess || null;
             const dist = guess ? Core.haversineKm(loc, guess) : 0;
-            const points = guess ? Core.scoreFor(dist, pack.sizeKm) : 0;
+            const points = guess ? Core.scoreFor(dist, pack.sizeKm, this.settings.mult) : 0;
             p.total += points;
-            return { id: p.id, name: p.name, lat: guess ? guess.lat : null, lng: guess ? guess.lng : null, dist, points, none: !guess };
+            return { p, guess, dist, points };
+        });
+        // Duelul cu viață: cine a luat mai puține puncte pierde viață egală cu diferența față de cel mai bun scor al rundei.
+        const best = Math.max(...entries.map((e) => e.points));
+        const results = entries.map(({ p, guess, dist, points }) => {
+            const damage = hpMode ? best - points : 0;
+            if (hpMode) p.hp = Math.max(0, p.hp - damage);
+            return { id: p.id, name: p.name, lat: guess ? guess.lat : null, lng: guess ? guess.lng : null, dist, points, none: !guess, damage, hp: p.hp };
         });
         this.history.push({ n: this.round, loc, results });
         const totals = {};
-        for (const p of this.players.values()) totals[p.id] = p.total;
+        const hp = {};
+        for (const p of this.players.values()) { totals[p.id] = p.total; hp[p.id] = p.hp; }
+        const knockout = hpMode && [...this.players.values()].some((p) => p.hp <= 0);
+        this.ended = knockout || this.round >= this.maxRounds();
         this.phase = "result";
-        this.lastResult = { t: "result", n: this.round, loc, results, totals, last: this.round >= Core.MAX_ROUNDS };
+        this.lastResult = { t: "result", n: this.round, loc, results, totals, hp, hpMode, last: this.ended };
         this.broadcast(this.lastResult);
         this.sendRoom();
         this.setTimer("next", this.cfg.nextTimeoutMs, () => this.advance());
@@ -278,17 +295,21 @@ class Room {
 
     advance() {
         if (this.phase !== "result") return;
-        if (this.round >= Core.MAX_ROUNDS) this.finalize();
+        if (this.ended) this.finalize();
         else this.beginRound(this.round + 1);
     }
 
     finalize() {
         this.clearAllTimers();
         this.phase = "final";
-        const players = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, total: p.total }));
-        players.sort((a, b) => b.total - a.total);
-        const tie = players.length > 1 && players[0].total === players[1].total;
-        this.finalMsg = { t: "final", players, winnerId: tie ? null : players[0].id, rounds: this.history };
+        const hpMode = this.settings.hp > 0;
+        const players = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, total: p.total, hp: p.hp }));
+        // Cu viață: câștigă cine are mai multă viață (la egalitate, mai multe puncte). Fără viață: mai multe puncte.
+        const key = (p) => (hpMode ? [p.hp, p.total] : [p.total]);
+        const cmp = (a, b) => { const x = key(a); const y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; };
+        players.sort(cmp);
+        const tie = players.length > 1 && cmp(players[0], players[1]) === 0;
+        this.finalMsg = { t: "final", players, winnerId: tie ? null : players[0].id, rounds: this.history, hpMode };
         this.broadcast(this.finalMsg);
         this.sendRoom();
     }
@@ -313,10 +334,10 @@ class Room {
         const send = (m) => player.conn && player.conn.send(m);
         send(this.snapshot());
         if (this.phase === "lobby") return;
-        send({ t: "game", seed: this.seed, settings: this.settings, total: Core.MAX_ROUNDS, resumed: true });
+        send({ t: "game", seed: this.seed, settings: this.settings, total: this.maxRounds(), resumed: true });
         if (this.phase === "final") { send(this.finalMsg); return; }
         if (this.phase === "result") { send(this.lastResult); return; }
-        send({ t: "round", n: this.round, total: Core.MAX_ROUNDS });
+        send({ t: "round", n: this.round, total: this.maxRounds() });
         if (this.locs[this.round]) send({ t: "loc", n: this.round, loc: this.locs[this.round] });
         if (this.phase === "playing") {
             const durationMs = this.settings.time * 1000;
@@ -370,7 +391,12 @@ class Rooms {
             case "settings":
                 if (room.hostId !== player.id || (room.phase !== "lobby" && room.phase !== "final")) return;
                 if (!Core.validSettings(msg.settings)) { this.error(conn, "bad_settings"); return; }
-                room.settings = { pack: msg.settings.pack, mode: msg.settings.mode, time: msg.settings.time };
+                room.settings = Core.normalizeSettings(msg.settings);
+                if (room.phase === "final") {
+                    // Setările s-au schimbat: cererile de revanșă făcute înainte nu mai sunt valabile.
+                    for (const p of room.players.values()) p.rematch = false;
+                    room.broadcast({ t: "rematchReset" });
+                }
                 room.sendRoom();
                 break;
             case "start":
@@ -399,7 +425,7 @@ class Rooms {
         this.leave(conn);
         this.dropPlayerFromOldRoom(msg.id);
         const code = this.newCode();
-        const room = new Room(code, { id: msg.id }, { pack: msg.settings.pack, mode: msg.settings.mode, time: msg.settings.time }, this);
+        const room = new Room(code, { id: msg.id }, Core.normalizeSettings(msg.settings), this);
         this.rooms.set(code, room);
         const player = room.addPlayer(msg.id, cleanName(msg.name), conn);
         this.byPlayer.set(msg.id, code);

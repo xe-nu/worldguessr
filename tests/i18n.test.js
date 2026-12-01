@@ -61,7 +61,7 @@ test("cheile folosite de core.js există în dicționare", () => {
     for (const points of [0, 10, 1500, 3000, 4200, 5000]) {
         assert.ok(i18n.STRINGS.ro[core.roundMessage(points)], core.roundMessage(points));
     }
-    for (const id of core.REGION_PACK_IDS) assert.ok(i18n.STRINGS.ro["pack." + id], "pack." + id);
+    for (const id of [...core.REGION_PACK_IDS, ...core.SPECIAL_PACK_IDS]) assert.ok(i18n.STRINGS.ro["pack." + id], "pack." + id);
     for (const mode of core.MODES) {
         assert.ok(i18n.STRINGS.ro["mode." + mode] && i18n.STRINGS.ro["modedesc." + mode], mode);
     }

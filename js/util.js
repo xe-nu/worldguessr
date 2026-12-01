@@ -132,7 +132,7 @@
     function packLabel(id) {
         const pack = Core.PACKS[id];
         if (!pack) return id;
-        return pack.kind === "region" ? t("pack." + id) : Core.countryName(id, I18n.getLanguage());
+        return pack.kind === "country" ? Core.countryName(id, I18n.getLanguage()) : t("pack." + id);
     }
 
     /** Steag (imagine, pentru că emoji-urile cu steaguri nu se văd pe Windows). */
@@ -149,5 +149,89 @@
         return img;
     }
 
-    window.WG = { KEYS, store, sess, $, setHidden, sleep, t, fmt, state, showScreen, showLoader, hideLoader, showLoaderError, toast, copyText, clientId, themeColors, playerColor, packLabel, flagImg, maps: {}, game: null, lobby: null };
+    // ---------- setări de joc (hartă, timp, mod) folosite în lobby și pe ecranul final ----------
+
+    /** Umple un <select> cu toate hărțile, grupate. */
+    function fillPackSelect(select) {
+        select.textContent = "";
+        const groups = [["regions", Core.REGION_PACK_IDS], ["special", Core.SPECIAL_PACK_IDS], ["countries", Core.COUNTRY_PACK_IDS]];
+        groups.forEach(([key, ids]) => {
+            const group = document.createElement("optgroup");
+            group.dataset.group = key;
+            ids.forEach((id) => {
+                const option = document.createElement("option");
+                option.value = id;
+                group.appendChild(option);
+            });
+            select.appendChild(group);
+        });
+        refreshPackSelect(select);
+    }
+
+    function refreshPackSelect(select, value) {
+        select.querySelectorAll("option").forEach((o) => { o.textContent = packLabel(o.value); });
+        select.querySelectorAll("optgroup").forEach((g) => { g.label = t("group." + g.dataset.group); });
+        if (value) select.value = value;
+    }
+
+    /**
+     * ids = { pack, time, mode, mult, flash, flashGroup, hp } (id-urile elementelor; cele lipsă se sar).
+     * Folosit în meniu, în lobby și pe ecranul final.
+     */
+    function renderSettingsControls(ids, settings, editable) {
+        const get = (id) => (id ? document.getElementById(id) : null);
+        const pack = get(ids.pack);
+        if (pack) { pack.value = settings.pack; pack.disabled = !editable; }
+        document.querySelectorAll("#" + ids.time + " .chip").forEach((b) => {
+            b.setAttribute("aria-pressed", String(Number(b.dataset.time) === settings.time));
+            b.disabled = !editable;
+        });
+        document.querySelectorAll("#" + ids.mode + " .chip").forEach((b) => {
+            b.setAttribute("aria-pressed", String(b.dataset.mode === settings.mode));
+            b.disabled = !editable;
+        });
+        const numbers = [[ids.mult, settings.mult], [ids.flash, settings.flash], [ids.hp, settings.hp]];
+        numbers.forEach(([id, value]) => {
+            const input = get(id);
+            if (!input) return;
+            if (document.activeElement !== input) input.value = value === undefined ? "" : String(value);
+            input.disabled = !editable;
+        });
+        const flashGroup = get(ids.flashGroup);
+        if (flashGroup) flashGroup.hidden = settings.mode !== "FLASH";
+    }
+
+    function numberFrom(input, [min, max], fallback, decimals) {
+        const v = parseFloat(String(input.value).replace(",", "."));
+        if (!Number.isFinite(v)) return fallback;
+        const f = Math.pow(10, decimals);
+        return Math.min(max, Math.max(min, Math.round(v * f) / f));
+    }
+
+    function bindSettingsControls(ids, onChange) {
+        const get = (id) => (id ? document.getElementById(id) : null);
+        const pack = get(ids.pack);
+        if (pack) pack.addEventListener("change", (e) => onChange({ pack: e.target.value }));
+        $(ids.time).addEventListener("click", (e) => {
+            const btn = e.target.closest(".chip");
+            if (btn && !btn.disabled) onChange({ time: Number(btn.dataset.time) });
+        });
+        $(ids.mode).addEventListener("click", (e) => {
+            const btn = e.target.closest(".chip");
+            if (btn && !btn.disabled) onChange({ mode: btn.dataset.mode });
+        });
+        const mult = get(ids.mult);
+        if (mult) mult.addEventListener("change", () => onChange({ mult: numberFrom(mult, Core.LIMITS.mult, 1, 2) }));
+        const flash = get(ids.flash);
+        if (flash) flash.addEventListener("change", () => onChange({ flash: numberFrom(flash, Core.LIMITS.flash, Core.DEFAULT_SETTINGS.flash, 2) }));
+        const hp = get(ids.hp);
+        if (hp) {
+            hp.addEventListener("change", () => {
+                const v = parseInt(hp.value, 10);
+                onChange({ hp: !Number.isFinite(v) || v <= 0 ? 0 : Math.min(Core.LIMITS.hp[1], Math.max(Core.LIMITS.hp[0], v)) });
+            });
+        }
+    }
+
+    window.WG = { fillPackSelect, refreshPackSelect, renderSettingsControls, bindSettingsControls, KEYS, store, sess, $, setHidden, sleep, t, fmt, state, showScreen, showLoader, hideLoader, showLoaderError, toast, copyText, clientId, themeColors, playerColor, packLabel, flagImg, maps: {}, game: null, lobby: null };
 })();

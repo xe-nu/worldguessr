@@ -13,7 +13,8 @@
 
     const THEME_IDS = ["burgundy", "aqua", "violet", "golden", "pinkyellow"];
     const DEFAULT_THEME = "burgundy";
-    const DEFAULT_SETTINGS = { pack: "world", time: 0, mode: "MOVE" };
+    const DEFAULT_SETTINGS = Core.DEFAULT_SETTINGS;
+    const MENU_IDS = { time: "time-options", mode: "mode-options", mult: "mult-input", flash: "flash-input", flashGroup: "flash-group" };
 
     let currentTheme = DEFAULT_THEME;
 
@@ -146,28 +147,25 @@
 
     function loadSettings() {
         const saved = store.get(KEYS.settings) || {};
-        return {
-            pack: Core.PACKS[saved.pack] ? saved.pack : DEFAULT_SETTINGS.pack,
-            time: Core.TIMES.includes(saved.time) ? saved.time : DEFAULT_SETTINGS.time,
-            mode: Core.MODES.includes(saved.mode) ? saved.mode : DEFAULT_SETTINGS.mode
-        };
+        const s = Core.normalizeSettings({ ...DEFAULT_SETTINGS, ...saved, hp: 0 });
+        return Core.validSettings(s) ? s : Core.normalizeSettings({ ...DEFAULT_SETTINGS });
     }
 
     function persistSettings() {
         if (!state.challenge) store.set(KEYS.settings, state.settings);
     }
 
-    function makeTile(id, isRegion) {
+    function makeTile(id, iconId) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tile";
         btn.dataset.pack = id;
         btn.setAttribute("aria-pressed", "false");
-        if (isRegion) {
+        if (iconId) {
             const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
             svg.setAttribute("class", "icon");
             const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-            use.setAttribute("href", "#i-globe");
+            use.setAttribute("href", "#" + iconId);
             svg.appendChild(use);
             btn.appendChild(svg);
         } else {
@@ -179,16 +177,21 @@
         return btn;
     }
 
+    const SPECIAL_ICONS = { capitals: "i-crown", wonders: "i-landmark", urban: "i-building", rural: "i-tree" };
+
     function buildPackTiles() {
-        const regions = $("pack-regions");
-        const countries = $("pack-countries");
-        Core.REGION_PACK_IDS.forEach((id) => regions.appendChild(makeTile(id, true)));
-        Core.COUNTRY_PACK_IDS.forEach((id) => countries.appendChild(makeTile(id, false)));
+        Core.REGION_PACK_IDS.forEach((id) => $("pack-regions").appendChild(makeTile(id, "i-globe")));
+        Core.SPECIAL_PACK_IDS.forEach((id) => $("pack-special").appendChild(makeTile(id, SPECIAL_ICONS[id])));
+        Core.COUNTRY_PACK_IDS.forEach((id) => $("pack-countries").appendChild(makeTile(id, null)));
     }
 
     function settingsSummary(s) {
         const time = s.time ? t("time.min", { n: s.time / 60 }) : t("time.none");
-        return WG.packLabel(s.pack) + " · " + t("mode." + s.mode) + " · " + time;
+        const mode = s.mode === "FLASH" ? t("mode.FLASH") + " " + s.flash + " s" : t("mode." + s.mode);
+        let text = WG.packLabel(s.pack) + " · " + mode + " · " + time;
+        if (s.mult !== 1) text += " · ×" + s.mult;
+        if (s.hp > 0) text += " · " + s.hp + " " + t("hp.unit");
+        return text;
     }
 
     function renderMenu() {
@@ -200,9 +203,8 @@
             b.setAttribute("aria-pressed", String(b.dataset.pack === s.pack));
             b.querySelector(".tile-label").textContent = WG.packLabel(b.dataset.pack);
         });
-        document.querySelectorAll("#time-options .chip").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.time) === s.time)));
-        document.querySelectorAll("#mode-options .chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === s.mode)));
-        $("mode-hint").textContent = t("modedesc." + s.mode);
+        WG.renderSettingsControls(MENU_IDS, s, !challenge);
+        $("mode-hint").textContent = t("modedesc." + s.mode, { s: s.flash });
 
         document.querySelectorAll("#menu-screen .setup .group").forEach((g) => g.classList.toggle("locked", Boolean(challenge)));
         setHidden("challenge-banner", !challenge);
@@ -227,17 +229,9 @@
             persistSettings();
             renderMenu();
         });
-        $("time-options").addEventListener("click", (e) => {
-            const btn = e.target.closest(".chip");
-            if (!btn) return;
-            state.settings.time = Number(btn.dataset.time);
-            persistSettings();
-            renderMenu();
-        });
-        $("mode-options").addEventListener("click", (e) => {
-            const btn = e.target.closest(".chip");
-            if (!btn) return;
-            state.settings.mode = btn.dataset.mode;
+        WG.bindSettingsControls(MENU_IDS, (patch) => {
+            if (state.challenge) return;
+            state.settings = Core.normalizeSettings({ ...state.settings, ...patch, hp: 0 });
             persistSettings();
             renderMenu();
         });

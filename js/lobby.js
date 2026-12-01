@@ -66,34 +66,14 @@
         render();
     }
 
+    const LOBBY_IDS = { pack: "lobby-pack", time: "lobby-time", mode: "lobby-mode", mult: "lobby-mult", flash: "lobby-flash", flashGroup: "lobby-flash-group", hp: "lobby-hp" };
+
     function buildPackSelect() {
-        const select = $("lobby-pack");
-        select.textContent = "";
-        const regions = document.createElement("optgroup");
-        const countries = document.createElement("optgroup");
-        regions.dataset.group = "regions";
-        countries.dataset.group = "countries";
-        Core.REGION_PACK_IDS.forEach((id) => {
-            const o = document.createElement("option");
-            o.value = id;
-            regions.appendChild(o);
-        });
-        Core.COUNTRY_PACK_IDS.forEach((id) => {
-            const o = document.createElement("option");
-            o.value = id;
-            countries.appendChild(o);
-        });
-        select.append(regions, countries);
-        refreshLabels();
+        WG.fillPackSelect($("lobby-pack"));
     }
 
     function refreshLabels() {
-        const select = $("lobby-pack");
-        select.querySelectorAll("option").forEach((o) => { o.textContent = WG.packLabel(o.value); });
-        const groups = select.querySelectorAll("optgroup");
-        if (groups[0]) groups[0].label = t("group.regions");
-        if (groups[1]) groups[1].label = t("group.countries");
-        if (state.room) select.value = state.room.settings.pack;
+        WG.refreshPackSelect($("lobby-pack"), state.room ? state.room.settings.pack : null);
     }
 
     function render() {
@@ -141,18 +121,7 @@
         }
 
         // Setările: gazda le poate schimba, ceilalți le văd.
-        const s = room.settings;
-        const pack = $("lobby-pack");
-        pack.value = s.pack;
-        pack.disabled = !isHost;
-        document.querySelectorAll("#lobby-time .chip").forEach((b) => {
-            b.setAttribute("aria-pressed", String(Number(b.dataset.time) === s.time));
-            b.disabled = !isHost;
-        });
-        document.querySelectorAll("#lobby-mode .chip").forEach((b) => {
-            b.setAttribute("aria-pressed", String(b.dataset.mode === s.mode));
-            b.disabled = !isHost;
-        });
+        WG.renderSettingsControls(LOBBY_IDS, room.settings, isHost);
 
         const connected = room.players.filter((p) => p.connected).length;
         setHidden("lobby-start-btn", !isHost);
@@ -297,15 +266,7 @@
         $("leave-room-btn").addEventListener("click", () => { leave(); render(); });
         $("lobby-start-btn").addEventListener("click", () => Net.send({ t: "start" }));
 
-        $("lobby-pack").addEventListener("change", (e) => changeSettings({ pack: e.target.value }));
-        $("lobby-time").addEventListener("click", (e) => {
-            const btn = e.target.closest(".chip");
-            if (btn) changeSettings({ time: Number(btn.dataset.time) });
-        });
-        $("lobby-mode").addEventListener("click", (e) => {
-            const btn = e.target.closest(".chip");
-            if (btn) changeSettings({ mode: btn.dataset.mode });
-        });
+        WG.bindSettingsControls(LOBBY_IDS, changeSettings);
     }
 
     WG.lobby = { bind, open, render, refreshLabels, leave, tryResume };
