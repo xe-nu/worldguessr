@@ -190,7 +190,7 @@
             b.setAttribute("aria-pressed", String(b.dataset.mode === settings.mode));
             b.disabled = !editable;
         });
-        const numbers = [[ids.mult, settings.mult], [ids.flash, settings.flash], [ids.hp, settings.hp]];
+        const numbers = [[ids.mult, settings.mult], [ids.flash, settings.flash], [ids.hp, settings.hp], [ids.dmgStart, settings.dmgStart], [ids.dmgStep, settings.dmgStep]];
         numbers.forEach(([id, value]) => {
             const input = get(id);
             if (!input) return;
@@ -224,6 +224,10 @@
         if (mult) mult.addEventListener("change", () => onChange({ mult: numberFrom(mult, Core.LIMITS.mult, 1, 2) }));
         const flash = get(ids.flash);
         if (flash) flash.addEventListener("change", () => onChange({ flash: numberFrom(flash, Core.LIMITS.flash, Core.DEFAULT_SETTINGS.flash, 2) }));
+        const dmgStart = get(ids.dmgStart);
+        if (dmgStart) dmgStart.addEventListener("change", () => onChange({ dmgStart: numberFrom(dmgStart, Core.LIMITS.dmgStart, Core.DEFAULT_SETTINGS.dmgStart, 2) }));
+        const dmgStep = get(ids.dmgStep);
+        if (dmgStep) dmgStep.addEventListener("change", () => onChange({ dmgStep: numberFrom(dmgStep, Core.LIMITS.dmgStep, Core.DEFAULT_SETTINGS.dmgStep, 2) }));
         const hp = get(ids.hp);
         if (hp) {
             hp.addEventListener("change", () => {

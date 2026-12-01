@@ -16,7 +16,7 @@
     const DAILY_SETTINGS = { pack: "world", time: 180, mode: "MOVE" };
     const RING_LENGTH = 326.73; // 2 * π * 52, cercul din SVG
 
-    const FINAL_IDS = { pack: "final-pack", time: "final-time", mode: "final-mode", mult: "final-mult", flash: "final-flash", flashGroup: "final-flash-group", hp: "final-hp" };
+    const FINAL_IDS = { pack: "final-pack", time: "final-time", mode: "final-mode", mult: "final-mult", flash: "final-flash", flashGroup: "final-flash-group", hp: "final-hp", dmgStart: "final-dmg-start", dmgStep: "final-dmg-step" };
     let finalSettings = null; // setările alese pe ecranul final (solo)
 
     const lang = () => I18n.getLanguage();
@@ -90,6 +90,9 @@
         ensureGuessMap();
         $("total-score").textContent = "0";
         setHidden("mp-bar", !game.mp);
+        setHidden("duel-bar", true);
+        setHidden("result-duel", true);
+        setHidden("dmg-badge", true);
         setHidden("grace-banner", true);
         // Busola se vede în toate modurile; în NMPZ și Flash nu poți roti privirea, deci nu se apasă.
         setHidden("nav-cluster", false);
@@ -340,6 +343,7 @@
         $("current-round").textContent = String(game.round);
         $("round-max").textContent = hpMode ? "" : "/" + MAX_ROUNDS;
         $("round-dots").hidden = hpMode;
+        $("hud-score").hidden = hpMode;
         const dots = $("round-dots");
         if (dots.children.length !== MAX_ROUNDS) {
             dots.textContent = "";
@@ -584,6 +588,7 @@
             hasGuess: Boolean(guess),
             loc: actual,
             last: game.round >= MAX_ROUNDS,
+            mult: game.settings.mult,
             players: null
         });
         drawResultMap(actual, guess ? [{ lat: guess.lat, lng: guess.lng, color: WG.themeColors().me }] : []);
@@ -606,10 +611,18 @@
         $("result-max").textContent = r.hpMode ? "" : "/" + MAX_ROUNDS;
         $("round-message").textContent = t(Core.roundMessage(r.points));
         $("round-distance").textContent = distanceLabel(r.hasGuess, r.dist);
+        const multLine = $("round-mult");
+        if (r.mult && r.mult !== 1 && r.hasGuess) {
+            multLine.textContent = t("result.mult", { m: r.mult, d: Core.formatDistance(r.dist * r.mult, I18n.locale()) });
+            multLine.hidden = false;
+        } else {
+            multLine.hidden = true;
+        }
         $("round-place").textContent = t("result.in", { country: placeLabel(r.loc) });
         $("next-label").textContent = t(r.last ? "next.final" : "next.next");
         $("next-round-btn").disabled = false;
         $("next-status").textContent = "";
+        if (!r.hpMode) setHidden("result-duel", true);
 
         const list = $("rp-players");
         list.textContent = "";
@@ -928,7 +941,9 @@
     function renderMpBar() {
         const game = state.game;
         const bar = $("mp-bar");
-        if (!game || !game.mp) { bar.hidden = true; return; }
+        if (!game || !game.mp) { bar.hidden = true; setHidden("duel-bar", true); return; }
+        if (game.settings.hp > 0) { bar.hidden = true; renderDuelBar(game); return; }
+        setHidden("duel-bar", true);
         bar.hidden = false;
         bar.textContent = "";
         roomPlayers().forEach((p) => {
@@ -963,6 +978,111 @@
         });
     }
 
+    // ---------- duel cu viață: jucătorii în colțuri, bare de viață, animație de daune ----------
+
+    const hpPercent = (hp, max) => Math.max(0, Math.min(100, (hp / max) * 100));
+
+    function makeDuelCard(info, hp, max, right) {
+        const card = document.createElement("div");
+        card.className = "duel-card" + (right ? " right" : "");
+        card.dataset.id = info.id;
+        card.style.setProperty("--c", info.color);
+        const name = document.createElement("div");
+        name.className = "dc-name";
+        const label = document.createElement("span");
+        label.textContent = info.name;
+        const state = document.createElement("span");
+        state.className = "dc-state";
+        name.append(label, state);
+        const hpRow = document.createElement("div");
+        hpRow.className = "dc-hp";
+        const num = document.createElement("span");
+        num.className = "dc-num";
+        num.textContent = fmt(hp);
+        const unit = document.createElement("small");
+        unit.textContent = t("hp.unit");
+        hpRow.append(num, unit);
+        const bar = document.createElement("div");
+        bar.className = "dc-bar";
+        const fill = document.createElement("i");
+        fill.style.width = hpPercent(hp, max) + "%";
+        bar.appendChild(fill);
+        const dmg = document.createElement("div");
+        dmg.className = "dc-dmg";
+        card.append(name, hpRow, bar, dmg);
+        return card;
+    }
+
+    /** Tu în stânga, adversarii în dreapta. */
+    function layoutCards(container, cards) {
+        container.textContent = "";
+        const left = document.createElement("div");
+        left.className = "duel-side";
+        const right = document.createElement("div");
+        right.className = "duel-side";
+        cards.forEach(({ info, card }) => (info.isMe ? left : right).appendChild(card));
+        container.append(left, right);
+    }
+
+    function renderDmgBadge(game) {
+        const badge = $("dmg-badge");
+        const show = Boolean(game.mp && game.settings.hp > 0);
+        badge.hidden = !show;
+        if (show) badge.textContent = t("duel.dmg", { m: game.mp.dmgMult || 1 });
+    }
+
+    function renderDuelBar(game) {
+        const el = $("duel-bar");
+        el.hidden = false;
+        const max = game.settings.hp;
+        const cards = roomPlayers().map((p) => {
+            const info = infoFor(p.id);
+            const card = makeDuelCard(info, p.hp || 0, max, !info.isMe);
+            const guessed = Boolean(game.mp.guessed[p.id]) || (info.isMe && game.phase === "submitted");
+            if (guessed) card.classList.add("done");
+            if (!p.connected) card.classList.add("off");
+            const playing = game.phase === "playing" || game.phase === "submitted";
+            card.querySelector(".dc-state").textContent = !p.connected ? t("mp.offline") : playing ? (guessed ? "✓ " + t("mp.guessed") : t("mp.thinking")) : "";
+            return { info, card };
+        });
+        layoutCards(el, cards);
+        renderDmgBadge(game);
+    }
+
+    /** La rezultat: viața dinainte de rundă, apoi daunele cu multiplicator: popup, scuturare, bara scade. */
+    function animateDuelResult(game, msg) {
+        const el = $("result-duel");
+        el.hidden = false;
+        const max = game.settings.hp;
+        const entries = msg.results.map((r) => {
+            const info = infoFor(r.id);
+            const before = r.hp + r.damage;
+            return { info, r, before, card: makeDuelCard(info, before, max, !info.isMe) };
+        });
+        layoutCards(el, entries);
+        setTimeout(() => {
+            entries.forEach(({ r, before, card }) => {
+                card.querySelector(".dc-bar i").style.width = hpPercent(r.hp, max) + "%";
+                if (r.damage <= 0) return;
+                card.classList.add("hit");
+                const pop = card.querySelector(".dc-dmg");
+                pop.textContent = "−" + fmt(r.damage);
+                const tag = document.createElement("small");
+                tag.textContent = "×" + msg.dmgMult;
+                pop.appendChild(tag);
+                pop.classList.add("show");
+                const num = card.querySelector(".dc-num");
+                const start = performance.now();
+                const frame = (now) => {
+                    const p = Math.min(1, (now - start) / 1000);
+                    num.textContent = fmt(Math.round(before - (before - r.hp) * (1 - Math.pow(1 - p, 3))));
+                    if (p < 1) requestAnimationFrame(frame);
+                };
+                requestAnimationFrame(frame);
+            });
+        }, 700);
+    }
+
     function mpStart(msg) {
         const existing = state.game;
         if (existing && existing.mp && existing.seed === msg.seed) return; // aceeași partidă (reconectare)
@@ -985,6 +1105,7 @@
         if (!game || !game.mp) return;
         if (game.mp.roundStarted === msg.n) return; // același mesaj primit din nou după reconectare
         game.mp.roundStarted = msg.n;
+        game.mp.dmgMult = msg.dmgMult || 1;
         game.round = msg.n;
         game.phase = "loading";
         game.mp.guessed = {};
@@ -1126,9 +1247,12 @@
             loc: msg.loc,
             last: msg.last,
             hpMode: Boolean(msg.hpMode),
+            mult: game.settings.mult,
             players
         });
         drawResultMap(msg.loc, players.filter((p) => !p.none).map((p) => ({ lat: p.lat, lng: p.lng, color: p.color })));
+        if (msg.hpMode) animateDuelResult(game, msg);
+        else setHidden("result-duel", true);
         if (mine.points >= 4000) burst(40);
         renderNextStatus();
     }

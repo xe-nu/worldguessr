@@ -362,6 +362,45 @@ kbd { font: inherit; }
 .lobby-settings .segment { display: flex; }
 .lobby-settings .chip { flex: 1; }
 .num { font-variant-numeric: tabular-nums; }
+.hp-extra { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.hp-extra span { display: block; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+.result-mult { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+
+/* Duel cu viață: jucătorii în colțuri, ca în GeoGuessr */
+.duel-bar { position: absolute; z-index: 5; top: 68px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; }
+.duel-bar.result-duel { z-index: 3; top: 64px; }
+.duel-side { display: flex; flex-direction: column; gap: 8px; width: min(300px, 44vw); }
+.duel-card { position: relative; padding: 10px 14px 12px; background: var(--hud); border: 1px solid var(--line-2); border-left: 4px solid var(--c); border-radius: 12px; }
+.duel-card.right { border-left: 1px solid var(--line-2); border-right: 4px solid var(--c); text-align: right; }
+.dc-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 700; font-size: 15px; }
+.duel-card.right .dc-name { flex-direction: row-reverse; }
+.dc-name span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-state { font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.duel-card.done .dc-state { color: var(--gold); }
+.duel-card.off { opacity: 0.6; }
+.dc-hp { font-size: 26px; font-weight: 800; font-style: italic; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.dc-hp small { margin-left: 4px; font-size: 12px; font-style: normal; font-weight: 600; color: var(--muted); }
+.dc-bar { display: flex; height: 10px; margin-top: 6px; border-radius: 5px; background: var(--bg-3s); overflow: hidden; }
+.duel-card.right .dc-bar { justify-content: flex-end; }
+.dc-bar i { display: block; height: 100%; width: 100%; border-radius: 5px; background: var(--c); transition: width 1s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.dc-dmg { position: absolute; left: 14px; right: 14px; top: 4px; font-size: 28px; font-weight: 800; font-style: italic; color: #ff5a70; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); opacity: 0; pointer-events: none; }
+.dc-dmg small { margin-left: 6px; font-size: 15px; font-style: normal; color: var(--gold); }
+.dc-dmg.show { animation: dmg-pop 1.8s ease-out forwards; }
+@keyframes dmg-pop {
+    0% { opacity: 0; transform: translateY(10px) scale(0.6); }
+    14% { opacity: 1; transform: translateY(-4px) scale(1.2); }
+    70% { opacity: 1; transform: translateY(-26px) scale(1); }
+    100% { opacity: 0; transform: translateY(-40px); }
+}
+.duel-card.hit { border-color: #ff5a70; animation: hit-shake 0.55s ease; }
+.duel-card.hit .dc-hp { color: #ff5a70; }
+@keyframes hit-shake {
+    10%, 90% { transform: translateX(-2px); }
+    20%, 80% { transform: translateX(4px); }
+    30%, 50%, 70% { transform: translateX(-7px); }
+    40%, 60% { transform: translateX(7px); }
+}
+.dmg-badge { padding: 5px 12px; border-radius: 999px; background: var(--hud); border: 1px solid var(--gold); color: var(--gold); font-weight: 700; font-size: 13px; }
 .setup .hint { margin: 8px 0 0; }
 .flash-layer { position: absolute; inset: 0; z-index: 3; background: #000; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--muted); font-weight: 600; font-size: 18px; }
 .mp-bar .hpbar { width: 64px; height: 6px; border-radius: 3px; background: var(--bg-3s); overflow: hidden; }
@@ -618,6 +657,10 @@ kbd { font: inherit; }
     .hud-left { flex-direction: column; gap: 6px; }
     .hud-score { flex-direction: row; align-items: center; gap: 8px; }
     .hud-center { position: absolute; top: 96px; left: 0; right: 0; }
+    .duel-bar { top: 128px; }
+    .duel-bar.result-duel { top: 60px; }
+    .duel-side { width: 46vw; }
+    .dc-hp { font-size: 20px; }
     .mp-bar { flex-wrap: wrap; justify-content: center; }
 
     .compass { width: 64px; height: 64px; }

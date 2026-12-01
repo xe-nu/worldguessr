@@ -66,7 +66,7 @@
         render();
     }
 
-    const LOBBY_IDS = { pack: "lobby-pack", time: "lobby-time", mode: "lobby-mode", mult: "lobby-mult", flash: "lobby-flash", flashGroup: "lobby-flash-group", hp: "lobby-hp" };
+    const LOBBY_IDS = { pack: "lobby-pack", time: "lobby-time", mode: "lobby-mode", mult: "lobby-mult", flash: "lobby-flash", flashGroup: "lobby-flash-group", hp: "lobby-hp", dmgStart: "lobby-dmg-start", dmgStep: "lobby-dmg-step" };
 
     function buildPackSelect() {
         WG.fillPackSelect($("lobby-pack"));
