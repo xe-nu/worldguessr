@@ -1,0 +1,12 @@
+# Deploy pe Render.com (plan gratuit). Render rulează "npm start" și suportă WebSocket.
+services:
+  - type: web
+    name: worldguessr
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
